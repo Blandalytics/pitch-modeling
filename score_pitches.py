@@ -9,7 +9,8 @@ Values, in runs per pitch from the pitcher's side (+ = good for the pitcher; x 1
 per-100-pitch "rv100" scale):
 
     stuff_rv          Stuff, count-neutral: the pitch's stuff over the league's location mix,
-                      averaged over the league count mix and valued with count-neutral weights
+                      at each count valued with that count's outcome values, then averaged
+                      over the league count mix (the same mix for every pitch)
     stuff_rv_asused   Stuff at the pitch's actual count (league location mix)
     pitching_rv       the pitch at its actual location and count (location + stuff models)
     location_rv       pitching_rv - stuff_rv_asused: what the location added to the stuff
@@ -449,10 +450,11 @@ def _init_worker(models: list[dict], kernel: str) -> None:
 
 def _neutral_block(task) -> np.ndarray:
     """combine.count_average for one block: nine-outcome probabilities at each count, weighted
-    by mix[c]."""
-    name, D, hands, mix = task
+    by mix[c], and beside them the same probabilities priced at that count's outcome values
+    (pitches x 18: probabilities, then priced)."""
+    name, D, hands, mix, at_count = task
     models, kernel = _WORKER["models"], _WORKER["kernel"]
-    out = np.zeros((len(hands), len(OUTCOMES)))
+    out = np.zeros((len(hands), 2 * len(OUTCOMES)))
     groups = hands.groupby(["season", "p_throws", "stand"], observed=True).indices
     for c in np.flatnonzero(mix):
         probs = []
@@ -462,13 +464,17 @@ def _neutral_block(task) -> np.ndarray:
             cells = {(int(sn), c // 3, c % 3, str(pt), str(st)): idx
                      for (sn, pt, st), idx in groups.items()}  # fmt: skip
             probs.append(_neutral(model, gm, t, cells, kernel))
-        out += mix[c] * _chain(*probs)
+        q = mix[c] * _chain(*probs)
+        out[:, : len(OUTCOMES)] += q
+        out[:, len(OUTCOMES) :] += q * at_count[:, c]
     return out
 
 
-def count_neutral(models, df, D_by_group, mix, workers=None, kernel=None) -> np.ndarray:
+def count_neutral(models, df, D_by_group, mix, by_count, workers=None, kernel=None):
     """combine.count_neutral: nine-outcome probabilities at each count, weighted by the league
-    count mix. With numba one process (threads use every core), else one process per core."""
+    count mix, and their run values with each count's outcomes priced at that count (Stuff).
+    Returns (probabilities, priced), each pitches x outcomes. With numba one process (threads
+    use every core), else one process per core."""
     kernel = kernel or DEFAULT_KERNEL
     workers = workers or (1 if kernel == "numba" else os.cpu_count() or 1)
     task_rows = max(TASK_ROWS_MIN, -(-len(df) // (4 * workers)))
@@ -481,7 +487,8 @@ def count_neutral(models, df, D_by_group, mix, workers=None, kernel=None) -> np.
         D = D_by_group[name]
         for start in range(0, len(rows), task_rows):
             block = slice(start, start + task_rows)
-            task = (name, [d[block] for d in D], hands.iloc[block].reset_index(drop=True), mix)
+            task = (name, [d[block] for d in D], hands.iloc[block].reset_index(drop=True), mix,
+                    by_count.to_numpy())
             pairs.append((rows[block], task))
     tasks = [task for _, task in pairs]
     if workers > 1 and len(tasks) > 1:
@@ -491,10 +498,10 @@ def count_neutral(models, df, D_by_group, mix, workers=None, kernel=None) -> np.
     else:
         _init_worker(_slim(models), kernel)
         results = [_neutral_block(task) for task in tasks]
-    out = np.zeros((len(df), len(OUTCOMES)))
+    out = np.zeros((len(df), 2 * len(OUTCOMES)))
     for (rows, _), block in zip(pairs, results, strict=True):
         out[rows] = block
-    return out
+    return out[:, : len(OUTCOMES)], out[:, len(OUTCOMES) :]
 
 
 # ---- scoring --------------------------------------------------------------------------------
@@ -507,7 +514,7 @@ def load_constants(constants_dir: Path) -> tuple[np.ndarray, pd.Series, pd.DataF
     return mix, values.reindex(list(OUTCOMES)), by_count.reindex(list(OUTCOMES))
 
 
-def score(raw: pd.DataFrame, models: list[dict], mix, values, by_count, count="post", env=None,
+def score(raw: pd.DataFrame, models: list[dict], mix, by_count, count="post", env=None,
           **par):  # fmt: skip
     """Per pitch: the nine outcome probabilities of each kind (count-neutral Stuff, Stuff at the
     actual count, Pitching) and the run values. Returns (pitches, rows dropped as Other). With
@@ -543,9 +550,10 @@ def score(raw: pd.DataFrame, models: list[dict], mix, values, by_count, count="p
             probs.append(abs_2026.adjust(stage, _full_probs(gm, sub, d), sub, env))
         asused[rows] = _chain(*used)
         full[rows] = _chain(*probs)
-    neutral = count_neutral(models, df, D_by_group, mix, par.get("workers"), par.get("kernel"))
+    neutral, priced = count_neutral(models, df, D_by_group, mix, by_count, par.get("workers"),
+                                    par.get("kernel"))  # fmt: skip
     at_count = by_count.to_numpy()[:, _count(df)].T  # pitches x outcomes
-    parts = {"stuff_rv": -(neutral * values.to_numpy()), "stuff_rv_asused": -(asused * at_count),
+    parts = {"stuff_rv": -priced, "stuff_rv_asused": -(asused * at_count),
              "pitching_rv": -(full * at_count)}  # fmt: skip
     parts["location_rv"] = parts["pitching_rv"] - parts["stuff_rv_asused"]
     out = df
@@ -553,6 +561,8 @@ def score(raw: pd.DataFrame, models: list[dict], mix, values, by_count, count="p
         out[name] = rv.sum(axis=1)
         for sub, outcomes in RV_SUBSETS.items():
             out[f"{name}_{sub}"] = rv[:, [OUTCOMES.index(o) for o in outcomes]].sum(axis=1)
+    for k, o in enumerate(OUTCOMES):  # Stuff's run value by outcome (the nine sum to stuff_rv)
+        out[f"rv_{o}_stuff"] = parts["stuff_rv"][:, k]
     for kind, probs in (("stuff", neutral), ("stuff_asused", asused), ("pitching", full)):
         for k, o in enumerate(OUTCOMES):
             out[f"p_{o}_{kind}"] = probs[:, k]
@@ -591,9 +601,9 @@ def main() -> None:
         names = raw["pitcher_name"].astype(str) if "pitcher_name" in raw else raw["pitcher"]
         raw = raw[names.isin(a.pitcher) | raw["pitcher"].astype(str).isin(a.pitcher)]
     models = load_models(a.models)
-    mix, values, by_count = load_constants(a.constants)
+    mix, _, by_count = load_constants(a.constants)
     env = None if a.no_abs else abs_2026.load(a.constants / abs_2026.FILE)
-    pitches, dropped = score(raw, models, mix, values, by_count, a.count, env,
+    pitches, dropped = score(raw, models, mix, by_count, a.count, env,
                              workers=a.workers, kernel=a.kernel)  # fmt: skip
     cols = [c for c in ID_COLS if c in pitches] + VALUES
     cols += ["observed_rv"] if "observed_rv" in pitches else []

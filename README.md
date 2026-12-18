@@ -91,7 +91,7 @@ side** (+ = good for the pitcher); multiply by 100 for runs per 100 pitches ("rv
 
 | column | meaning |
 |---|---|
-| `stuff_rv` | Stuff, count-neutral: the pitch over the league's location mix, averaged over the league's count mix, with count-neutral run values |
+| `stuff_rv` | Stuff, count-neutral: the pitch over the league's location mix, valued in each count at that count's run values, then averaged over the league's count mix (the same mix for every pitch) |
 | `stuff_rv_asused` | Stuff at the pitch's actual count (league location mix) |
 | `pitching_rv` | the pitch at its actual location and count |
 | `location_rv` | `pitching_rv − stuff_rv_asused` |
@@ -164,7 +164,7 @@ batted-ball results) are valued with linear weights.
 | `models/pitch_l1_v1.npz` | the frozen Level 1 classifier (movement fields, arm-angle estimator, height cache) |
 | `models/*_logit_2326.pkl` | the four fitted models (plain dicts of LightGBM model strings and numpy arrays) |
 | `constants/count_mix.json` | league share of each pre-pitch count |
-| `constants/run_values.csv` | count-neutral run value of each outcome |
+| `constants/run_values.csv` | count-neutral (average) run value of each outcome; for reference, the scorer prices every value by count |
 | `constants/run_values_by_count.csv` | run value of each outcome in each count |
 | `constants/plus_scale_constants.json` | plus-scale constants: pitcher season / season × pitch type / game / game × pitch type (2020–26) |
 | `abs_2026.py`, `constants/abs_2026.json` | the 2026 ABS adjustment: reference zones and recalibrated stages |
