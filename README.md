@@ -151,18 +151,25 @@ opposite-handed batters. Every stage is a sequential logit with a DML design:
   seam-shifted wake and differences from the primary fastball. Pitch type is never an input.
   D(S) is fit to what location does not explain, and its effect is estimated per count.
 
+The swing / take stage then gets a **swing-location layer**, for Pitching only. A stuff index added
+to a location curve can raise or lower the curve but not change its shape, so a cutter and a
+curveball (both Breaking) would get the same swing pattern over the plate. The layer is one
+LightGBM model per pitch group that corrects the swing log-odds using location, count, handedness
+and the stuff features together. It was fit on swing probabilities held out by pitcher. Stuff
+does not use it: location beside release and movement gives away the pitch's approach angle.
+
 The chained probabilities for the nine outcomes (ball, called strike, whiff, foul, and five
 batted-ball results) are valued with linear weights.
 
 * **Stuff** averages each pitch over stored league location samples, and over counts.
-* **Pitching** uses the pitch's own location and count.
+* **Pitching** uses the pitch's own location and count, with the swing-location layer.
 
 | path | contents |
 |---|---|
 | `score_pitches.py` | the scorer |
 | `pitch_groups.py`, `pitch_l1.py` | pitch groups: the Level 1 classifier, then the pitch-type fallback |
 | `models/pitch_l1_v1.npz` | the frozen Level 1 classifier (movement fields, arm-angle estimator, height cache) |
-| `models/*_logit_2326.pkl` | the four fitted models (plain dicts of LightGBM model strings and numpy arrays) |
+| `models/*_logit_2326.pkl` | the four fitted models (plain dicts of LightGBM model strings and numpy arrays); the swing / take file also holds the swing-location layer (`swing_layer`) |
 | `constants/count_mix.json` | league share of each pre-pitch count |
 | `constants/run_values.csv` | count-neutral (average) run value of each outcome; for reference, the scorer prices every value by count |
 | `constants/run_values_by_count.csv` | run value of each outcome in each count |

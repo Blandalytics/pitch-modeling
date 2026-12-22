@@ -12,7 +12,8 @@ per-100-pitch "rv100" scale):
                       at each count valued with that count's outcome values, then averaged
                       over the league count mix (the same mix for every pitch)
     stuff_rv_asused   Stuff at the pitch's actual count (league location mix)
-    pitching_rv       the pitch at its actual location and count (location + stuff models)
+    pitching_rv       the pitch at its actual location and count (location + stuff models, with
+                      the swing-location layer on the swing model: _swing_layer)
     location_rv       pitching_rv - stuff_rv_asused: what the location added to the stuff
     observed_rv       the actual outcome's run value in its count (needs call_code / events)
 
@@ -288,6 +289,11 @@ def load_models(model_dir: Path) -> list[dict]:
                 raise ValueError(f"{file}: no location models (needed for Pitching)")
             for k in ("boosters", "loc_models", "r_models"):
                 gm[f"_{k}"] = [lgb.Booster(model_str=b) for b in gm[k]]
+        if name == "swing_take":
+            layer = blob.get("swing_layer")
+            if not layer or layer["features"] != LAYER_COLS:
+                raise ValueError(f"{file}: no swing-location layer on {LAYER_COLS}")
+            blob["_layer"] = {g: lgb.Booster(model_str=m) for g, m in layer["groups"].items()}
         models.append(blob)
     return models
 
@@ -329,6 +335,24 @@ def _sequential(q: np.ndarray) -> np.ndarray:
         probs.append(stay * q[:, s])
         stay = stay * (1 - q[:, s])
     return np.column_stack([*probs, stay])
+
+
+# the swing-location layer's inputs, in order (lefty = the pitcher throws left)
+LAYER_COLS = ["x_b", "z_n", "balls", "strikes", "lefty", "platoon", *STUFF_NUM, "is_primary"]
+
+
+def _swing_layer(booster: lgb.Booster, df: pd.DataFrame, P: np.ndarray) -> np.ndarray:
+    """Swing/take probabilities (swing, take) at the pitch's location, corrected in log-odds by a
+    LightGBM model on location, count, hands and the stuff features together, one per pitch
+    group. The swing model adds stuff to a location curve, so stuff can move the curve but not
+    change its shape; this can. Pitching only: location beside release and movement gives away
+    the approach angle, which Stuff leaves out."""
+    lefty = (df["p_throws"] == "L").to_numpy(np.float32)
+    X = np.column_stack([lefty if c == "lefty" else df[c].to_numpy(np.float32)
+                         for c in LAYER_COLS])  # fmt: skip
+    p = np.clip(P[:, 0], 1e-4, 1 - 1e-4)
+    swing = 1 / (1 + np.exp(-(np.log(p / (1 - p)) + booster.predict(X, raw_score=True))))
+    return np.column_stack([swing, 1 - swing])
 
 
 def _full_probs(gm: dict, df: pd.DataFrame, D: np.ndarray) -> np.ndarray:
@@ -547,7 +571,10 @@ def score(raw: pd.DataFrame, models: list[dict], mix, by_count, count="post", en
             t = np.column_stack([th[c] * d[:, s] for s, th in enumerate(gm["thetas"])])
             delta = abs_2026.asused_delta(stage, env)
             used.append(_neutral(model, gm, t, cells, kernel, delta))
-            probs.append(abs_2026.adjust(stage, _full_probs(gm, sub, d), sub, env))
+            p = abs_2026.adjust(stage, _full_probs(gm, sub, d), sub, env)
+            if stage == "swing_take":
+                p = _swing_layer(model["_layer"][name.split(" vs ")[0]], sub, p)
+            probs.append(p)
         asused[rows] = _chain(*used)
         full[rows] = _chain(*probs)
     neutral, priced = count_neutral(models, df, D_by_group, mix, by_count, par.get("workers"),
