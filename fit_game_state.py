@@ -15,6 +15,10 @@ constants/run_expectancy_state.json
              better with men on (first baseman holding, infield in, a sacrifice fly will do);
              without this every pitcher looks unlucky with runners on.
 
+constants/pla_baseline.json  (--steps pla, on game_state.py's outputs instead of seasons)
+    league ERA + the league's value per 9 innings, by season, for each PLA. MLB's official
+    earned runs and outs.
+
 models/out_type_lgb_2326.json
     P(ground / air / popup | field out) from the pitch, with location (Pitching) and without
     (Stuff). Cross-validated by pitcher.
@@ -33,6 +37,7 @@ import pandas as pd
 import abs_2026
 import game_state as gs
 import score_pitches as sp
+from statsapi_pitches import _get
 
 SHRINK = 300
 ITERATIONS = 200
@@ -195,15 +200,39 @@ def play_weights(files: list[str], a, env: dict) -> np.ndarray:
     return w.reshape(8, 3, -1)
 
 
+def pla_baselines(files: list[str]) -> dict:
+    """Per season, the constant that makes league PLA equal league ERA."""
+    out = {"era": {}, "pitching_rv": {}, "state_rv": {}}
+    for f in files:
+        cols = ["game_date", "outs_made", "pitching_rv", "state_rv"]
+        df = pd.read_parquet(f, columns=cols)
+        for year, g in df.groupby(df["game_date"].str[:4]):
+            d = _get(f"teams/stats?season={year}&sportIds=1&stats=season&group=pitching&gameType=R")
+            stats = [t["stat"] for t in d["stats"][0]["splits"]]
+            outs = sum(t["outs"] for t in stats)
+            if outs != g["outs_made"].sum():
+                print(f"{year}: {g['outs_made'].sum():,} outs in {f}, {outs:,} official")
+            era = 27 * sum(t["earnedRuns"] for t in stats) / outs
+            out["era"][year] = round(era, 4)
+            for c in ("pitching_rv", "state_rv"):
+                out[c][year] = round(float(era + 27 * g[c].sum() / g["outs_made"].sum()), 4)
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("data", nargs="+", help="statsapi_pitches.py seasons (.parquet)")
     ap.add_argument("--constants", type=Path, default=sp._default_dir("constants"))
     ap.add_argument("--models", type=Path, default=sp._default_dir("models"))
     ap.add_argument("--steps", nargs="+", default=["re", "out_type", "weights"],
-                    choices=["re", "out_type", "weights"], help="refit only these, in order")
+                    choices=["re", "out_type", "weights", "pla"], help="refit only these, in order")
     a = ap.parse_args()
     path, env = a.constants / gs.STATE_FILE, abs_2026.load(a.constants / abs_2026.FILE)
+    if "pla" in a.steps:
+        base = pla_baselines(a.data)
+        print(pd.DataFrame(base).to_string())
+        (a.constants / gs.PLA_FILE).write_text(json.dumps(base, indent=1))
+        return
     if "re" in a.steps:
         df = pd.concat([pd.read_parquet(f, columns=LEDGER) for f in a.data], ignore_index=True)
         df = df.sort_values(gs.ORDER, kind="stable").reset_index(drop=True)

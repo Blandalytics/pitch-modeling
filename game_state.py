@@ -1,6 +1,7 @@
 """In-game run values: every pitch priced in the count, bases and outs it was thrown in.
 
-    python game_state.py pitches.parquet --out game.csv [--innings innings.csv] [--pitcher ...]
+    python game_state.py pitches.parquet --out game.csv [--innings innings.csv]
+                         [--games games.csv] [--pitcher ...]
 
 ``pitches`` comes from statsapi_pitches.py: a ledger with one row per pitch, and one per event
 between pitches (steals, wild pitches, pickoffs, intentional walks), each with the state before
@@ -24,7 +25,8 @@ and because V telescopes, over any stretch of a half-inning
 
 state_rv splits further: state_stuff_rv (league location mix) + state_location_rv. ``context_rv``
 is state_rv - pitching_rv: what this base-out state added to the same pitch's count-only value.
-``x_dp`` is the pitch's double-play chance (0 without a man on first and under two outs).
+PLA puts summed values on an ERA scale (see pla()): ``pla`` from pitching_rv, ``state_pla`` from
+state_rv. ``x_dp`` is the pitch's double-play chance (0 without a man on first and under two outs).
 """
 
 from __future__ import annotations
@@ -42,6 +44,7 @@ import score_pitches as sp
 
 STATE_FILE = "run_expectancy_state.json"  # constants/
 OUT_TYPE_FILE = "out_type_lgb_2326.json"  # models/
+PLA_FILE = "pla_baseline.json"  # constants/
 OUT_TYPES = ("ground_out", "air_out", "popup_out")
 CONTACT = (*OUT_TYPES, "single", "double", "triple", "home_run")
 PLAYS = ("ball", "called_strike", "swinging_strike", "foul", *CONTACT)  # OUTCOMES, outs split
@@ -156,6 +159,7 @@ def ledger(rows: pd.DataFrame, re: RunExpectancy) -> pd.DataFrame:
     df["re_before"] = re.value(*(df[c].to_numpy(int) for c in ("bases", "outs", "balls", "strikes")))
     df["re_after"] = re.value(
         *(df[f"{c}_post"].to_numpy(int) for c in ("bases", "outs", "balls", "strikes")))
+    df["outs_made"] = df["outs_post"] - df["outs"]
     df["actual_rv"] = df["re_before"] - df["re_after"] - df["runs"]
     return df
 
@@ -188,7 +192,43 @@ def price(df: pd.DataFrame, scored: pd.DataFrame, re: RunExpectancy, out_type: d
     return out
 
 
-def innings(df: pd.DataFrame, re: RunExpectancy) -> pd.DataFrame:
+def load_pla(path: Path) -> dict[str, dict[int, float]]:
+    d = json.loads(Path(path).read_text())
+    return {c: {int(y): v for y, v in d[c].items()} for c in ("pitching_rv", "state_rv")}
+
+
+def pla(table: pd.DataFrame, base: dict) -> pd.DataFrame:
+    """Add IP, runs per 9 and PLA to a table with summed runs, outs_made and values, by season.
+
+    PLA = baseline - 9 x value / IP. The values are centered near zero and + is good for the
+    pitcher, so the baseline (one per season) sets the league's PLA to the league's ERA. A season
+    without one takes the nearest. No outs: no PLA."""
+    out = table.copy()
+    years = pd.to_datetime(out["game_date"]).dt.year
+    ip = (out["outs_made"] / 3).where(out["outs_made"] > 0)
+    out["ip"] = out["outs_made"] / 3
+    out["ra9"] = 9 * out["runs"] / ip
+    for name, col in (("pla", "pitching_rv"), ("state_pla", "state_rv")):
+        near = {y: base[col][min(base[col], key=lambda b: abs(b - y))] for y in years.unique()}
+        out[name] = years.map(near) - 9 * out[col] / ip
+    return out
+
+
+def games(df: pd.DataFrame, base: dict) -> pd.DataFrame:
+    """One row per pitcher and game: runs, the summed values and PLA."""
+    g = df.groupby(["game_pk", "game_date", "pitcher"], sort=False)
+    out = g.agg(
+        pitcher_name=("pitcher_name", "first"),
+        pitches=("row_type", lambda s: int((s == "pitch").sum())),
+        outs_made=("outs_made", "sum"), runs=("runs", "sum"),
+        **{c: (c, "sum") for c in ("pitching_rv", "state_rv", "state_stuff_rv",
+                                   "state_location_rv", "result_rv", "play_rv", "actual_rv",
+                                   "x_dp", "dp")},
+    ).reset_index()  # fmt: skip
+    return pla(out, base)
+
+
+def innings(df: pd.DataFrame, base: dict) -> pd.DataFrame:
     """One row per pitcher and half-inning: what he came into, what he allowed, and why.
 
     re_start - runs - re_left = state_rv + result_rv + play_rv. A jam starts at the first plate
@@ -208,7 +248,7 @@ def innings(df: pd.DataFrame, re: RunExpectancy) -> pd.DataFrame:
         bases_start=("bases", "first"), outs_start=("outs", "first"),
         re_start=("re_before", "first"), re_peak=("re_before", "max"),
         re_left=("re_after", "last"), outs_end=("outs_post", "last"), runs=("runs", "sum"),
-        state_rv=("state_rv", "sum"), stuff=("state_stuff_rv", "sum"),
+        outs_made=("outs_made", "sum"), state_rv=("state_rv", "sum"), stuff=("state_stuff_rv", "sum"),
         location=("state_location_rv", "sum"), result_rv=("result_rv", "sum"),
         play_rv=("play_rv", "sum"), actual_rv=("actual_rv", "sum"),
         pitching_rv=("pitching_rv", "sum"), x_dp=("x_dp", "sum"), dp=("dp", "sum"),
@@ -218,7 +258,7 @@ def innings(df: pd.DataFrame, re: RunExpectancy) -> pd.DataFrame:
         jam_state_rv=("state_rv", "sum"))  # fmt: skip
     out = out.join(jam).reset_index()
     out["story"] = [story(r) for r in out.itertuples()]
-    return out
+    return pla(out, base)
 
 
 def story(r) -> str:
@@ -251,7 +291,7 @@ def run(rows: pd.DataFrame, models, mix, by_count, env, re, out_type) -> pd.Data
 OUT_COLS = ["game_pk", "game_date", "inning", "top", "at_bat_index", "event_index", "pitch_number",
             "row_type", "pitcher", "pitcher_name", "batter", "batter_name", "stand", "outs",
             "bases", "balls", "strikes", "pt", "group", "plate_x", "plate_z", "observed", "events",
-            "trajectory", "runs", "re_before", "re_after", "stuff_rv", "pitching_rv",
+            "trajectory", "runs", "outs_made", "re_before", "re_after", "stuff_rv", "pitching_rv",
             "location_rv", "observed_rv", "state_rv", "state_stuff_rv", "state_location_rv",
             "context_rv", "result_rv", "play_rv", "actual_rv", "x_dp", "dp"]  # fmt: skip
 
@@ -261,6 +301,7 @@ def main() -> None:
     ap.add_argument("data", help="statsapi_pitches.py output (.parquet or .csv)")
     ap.add_argument("--out", required=True, help="per-row values (.parquet or .csv)")
     ap.add_argument("--innings", help="also write one row per pitcher and half-inning")
+    ap.add_argument("--games", help="also write one row per pitcher and game")
     ap.add_argument("--pitcher", nargs="+", help="only these pitchers (names or MLBAM ids)")
     ap.add_argument("--models", type=Path, default=sp._default_dir("models"))
     ap.add_argument("--constants", type=Path, default=sp._default_dir("constants"))
@@ -285,10 +326,12 @@ def main() -> None:
 
     write(df[OUT_COLS], a.out)
     print(f"{len(df):,} rows, {df['state_rv'].notna().sum():,} pitches scored -> {a.out}")
-    if a.innings:
-        table = innings(df, re)
-        write(table, a.innings)
-        print(f"{len(table):,} pitcher innings -> {a.innings}")
+    base = load_pla(a.constants / PLA_FILE)
+    for path, make, unit in ((a.innings, innings, "innings"), (a.games, games, "games")):
+        if path:
+            table = make(df, base)
+            write(table, path)
+            print(f"{len(table):,} pitcher {unit} -> {path}")
 
 
 if __name__ == "__main__":

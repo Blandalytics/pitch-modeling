@@ -142,7 +142,8 @@ state the pitch was thrown in: count, bases and outs.
 
 ```bash
 python statsapi_pitches.py --game 824972 --out game.parquet      # or --start / --end dates
-python game_state.py game.parquet --out values.csv --innings innings.csv --pitcher "Framber Valdez"
+python game_state.py game.parquet --out values.csv --innings innings.csv --games games.csv \
+    --pitcher "Framber Valdez"
 ```
 
 `statsapi_pitches.py` writes one row per pitch, plus one per event between pitches (steals, wild
@@ -164,7 +165,34 @@ works in `score_pitches.py` with `--count pre`. All values are runs, + = good fo
 allowed. `--innings` sums these per pitcher and half-inning, with peak trouble (`re_peak`), jams
 (`jam_*`: from the first plate appearance or entry with 0.9+ expected runs) and a short `story`.
 
-How it differs from Pitching:
+### PLA
+
+PLA puts summed run values on an ERA scale:
+
+```
+PLA = league baseline - 9 x runs / IP
+```
+
+The values are centered near zero with + good for the pitcher, so the baseline is what makes it an
+ERA: `constants/pla_baseline.json` has one per season, set so that league PLA equals league ERA
+(4.17 in 2026). `--innings` and `--games` both have:
+
+| column | meaning |
+|---|---|
+| `pla` | PLA from `pitching_rv` (count only): how well he pitched |
+| `state_pla` | in-game PLA from `state_rv` (count, bases and outs): how well he pitched in the spots he was in |
+| `ra9` | runs that scored per 9, for comparison (not split into earned and unearned) |
+
+IP counts every out made while he was pitching (`outs_made`); four seasons of them match MLB's
+official totals exactly. For any other split, sum the values, `runs` and `outs_made` and pass the
+table to `game_state.pla()`. Do not average PLAs. One inning is a small sample: a typical inning
+PLA can be far from his game PLA, and with no outs there is none.
+
+Over a season the two PLAs nearly agree (r = 0.985, 521 pitcher-seasons of 100+ IP); they part ways
+within a game. In alternating-game halves, `pla` tracks runs allowed in the other half (r = 0.33)
+better than runs allowed does (0.20).
+
+### How It Differs From Pitching
 
 * **State values.** Expected runs for all 288 states, from every 2023-26 regular-season game.
 * **Outs by type.** The in-play model has one "field out". A LightGBM model on location, count and
@@ -190,7 +218,8 @@ So `result_rv`, `play_rv` and runs saved in jams say what happened; `state_rv` a
 ones to use for whether a pitcher tends to do it.
 
 `fit_game_state.py` refits `constants/run_expectancy_state.json` and
-`models/out_type_lgb_2326.json` from `statsapi_pitches.py` seasons.
+`models/out_type_lgb_2326.json` from `statsapi_pitches.py` seasons, and with `--steps pla`
+`constants/pla_baseline.json` from `game_state.py` outputs of whole seasons.
 
 ## How it works
 
