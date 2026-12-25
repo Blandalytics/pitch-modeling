@@ -185,7 +185,7 @@ stands on. A map is the hitter's values spread by location over the pitches they
 to the total under its title. Every hitter shares one color scale per value, on which the median
 regular just reaches the outer band. `--single` draws each value on its own image, and `--side`
 picks a switch hitter's side. The zone drawn is the plate's 17 inches wide, as on the pitcher cards,
-and the hitter's own height. In 2026 it is the ABS zone.
+with its top and bottom 1.5 inches inside the hitter's own zone (in 2026, the ABS zone).
 
 ## How it works
 
