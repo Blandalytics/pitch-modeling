@@ -27,8 +27,8 @@ state_rv splits further: state_stuff_rv (league location mix) + state_location_r
 is state_rv - pitching_rv: what this base-out state added to the same pitch's count-only value.
 PLA_RUNS restates the values as earned runs (see pitch_runs()): the league's earned runs per pitch,
 less how far pitching_rv (``pla_runs``) or state_rv (``narrative_pla_runs``) is above the league's.
-PLA is their sum x 9 / IP; from state_rv it is Narrative PLA. ``x_dp`` is the pitch's double-play chance (0 without a man on first and
-under two outs).
+PLA is their sum x 9 / IP; from state_rv it is Narrative PLA. ``x_dp`` is the pitch's double-play
+chance (0 without a man on first and under two outs).
 """
 
 from __future__ import annotations
