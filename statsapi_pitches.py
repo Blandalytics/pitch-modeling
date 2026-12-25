@@ -15,7 +15,7 @@ pitch: score with ``--count pre``), each row has
     outs, bases                 before the row; bases is a bit mask, 1B = 1, 2B = 2, 3B = 4
     outs_post, bases_post       after it (outs_post = 3 ends the half-inning)
     balls_post, strikes_post    the count after it, 0-0 once the plate appearance is over
-    runs                        runs that scored on it
+    runs, earned_runs           runs that scored on it, and how many were earned
     trajectory, launch_speed, launch_angle     batted balls
 """
 
@@ -38,7 +38,7 @@ FIELDS = (
     "description,call,type,pitchData,startSpeed,strikeZoneTop,strikeZoneBottom,coordinates,aX,aY,"
     "aZ,vX0,vY0,vZ0,x0,y0,z0,pX,pZ,breaks,breakVerticalInduced,breakHorizontal,spinRate,"
     "spinDirection,extension,hitData,launchSpeed,launchAngle,trajectory,index,pitchNumber,isPitch,"
-    "isSubstitution,player,replacedPlayer,base"
+    "isSubstitution,player,replacedPlayer,base,earned"
 )
 BIT = {"1B": 1, "2B": 2, "3B": 4}
 
@@ -96,6 +96,7 @@ def parse_game(game: dict, plays: list[dict]) -> tuple[list[dict], int]:
             leg = moves.setdefault(i, {}).setdefault(
                 r["details"]["runner"]["id"], {"start": mv["start"], "out": False})  # fmt: skip
             leg["end"], leg["out"] = mv["end"], leg["out"] or bool(mv["isOut"])
+            leg["earned"] = bool(r["details"].get("earned"))
         events, pitchers = play["playEvents"], _pitcher_at(play)
         seen = {e["index"] for e in events}
         extra = [{"index": i, "details": {}, "isPitch": False} for i in sorted(set(moves) - seen)]
@@ -110,7 +111,7 @@ def parse_game(game: dict, plays: list[dict]) -> tuple[list[dict], int]:
                 bases[2] = e["player"]["id"]
                 continue
             pre = (_mask(bases), outs, balls, strikes)
-            runs = 0
+            runs = earned = 0
             legs = moves.get(e["index"], {})
             # by base as well as by id: a pinch runner takes over a base under a new id
             left = {BIT.get(leg["start"]) for leg in legs.values()}
@@ -120,6 +121,7 @@ def parse_game(game: dict, plays: list[dict]) -> tuple[list[dict], int]:
                     outs += 1
                 elif leg["end"] == "score":
                     runs += 1
+                    earned += leg["earned"]
                 elif leg["end"] in BIT:
                     bases[BIT[leg["end"]]] = rid
             c = e.get("count", {})
@@ -142,7 +144,7 @@ def parse_game(game: dict, plays: list[dict]) -> tuple[list[dict], int]:
                 "bases": pre[0], "outs": pre[1], "balls": pre[2], "strikes": pre[3],
                 "bases_post": post[0], "outs_post": post[1],
                 "balls_post": 0 if over else balls, "strikes_post": 0 if over else strikes,
-                "runs": runs, "last_of_pa": over,
+                "runs": runs, "earned_runs": earned, "last_of_pa": over,
                 "pitch_type": det.get("type", {}).get("code") if pitch else None,
                 "call_code": (det.get("call") or {}).get("code") if pitch else None,
                 "event_desc": res.get("event") if over else det.get("event"),

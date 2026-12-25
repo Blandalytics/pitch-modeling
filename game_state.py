@@ -25,8 +25,10 @@ and because V telescopes, over any stretch of a half-inning
 
 state_rv splits further: state_stuff_rv (league location mix) + state_location_rv. ``context_rv``
 is state_rv - pitching_rv: what this base-out state added to the same pitch's count-only value.
-PLA_RUNS restates the values as runs allowed (see pitch_runs()): the league's runs per pitch less
-pitching_rv (``pla_runs``) or state_rv (``state_pla_runs``). PLA is their sum x 9 / IP. ``x_dp`` is the pitch's double-play chance (0 without a man on first and under two outs).
+PLA_RUNS restates the values as earned runs (see pitch_runs()): the league's earned runs per pitch,
+less how far pitching_rv (``pla_runs``) or state_rv (``state_pla_runs``) is above the league's.
+PLA is their sum x 9 / IP. ``x_dp`` is the pitch's double-play chance (0 without a man on first and
+under two outs).
 """
 
 from __future__ import annotations
@@ -204,22 +206,24 @@ def by_season(table: pd.DataFrame, rates: dict[int, float]) -> pd.Series:
 
 
 def pitch_runs(df: pd.DataFrame, league: dict) -> pd.DataFrame:
-    """Add each pitch's value in runs allowed: the league's runs per pitch, less its run value.
+    """Add each pitch's value in earned runs: the league's per pitch, less the pitch's run value
+    over the league's mean (about 0.001), so that a season's pitches sum to its earned runs.
 
-    0 is a pitch worth no runs and an average one is worth about 0.03; a very good one is below 0.
-    A pitch the models do not score counts as average, and a row that is not a pitch as nothing."""
-    rate = by_season(df, league["runs_per_pitch"])
+    An average pitch is worth about 0.028, and a very good one is below 0. A pitch the models do
+    not score counts as average, and a row that is not a pitch as nothing."""
+    rate = by_season(df, league["earned_runs_per_pitch"])
     pitch = df["row_type"].eq("pitch")
-    return df.assign(**{new: (rate - df[col].fillna(0)).where(pitch, 0.0)
+    return df.assign(**{new: (rate - (df[col] - by_season(df, league[col])).fillna(0)).where(pitch, 0.0)
                         for new, col in PLA_RUNS.items()})  # fmt: skip
 
 
 def pla(table: pd.DataFrame) -> pd.DataFrame:
-    """Add IP, runs per 9 and PLA (9 x runs / IP) to a table with summed runs, outs_made and
-    PLA_RUNS. No outs: no PLA."""
+    """Add IP, ERA and PLA (9 x PLA_RUNS / IP) to a table with summed earned_runs, outs_made and
+    PLA_RUNS. No outs: neither. The ERA counts the runs that scored while he pitched, not the ones
+    charged to him, so it can differ from the official one when runners are inherited."""
     ip = table["outs_made"] / 3
     per9 = 9 / ip.where(ip > 0)
-    return table.assign(ip=ip, ra9=table["runs"] * per9, pla=table["pla_runs"] * per9,
+    return table.assign(ip=ip, era=table["earned_runs"] * per9, pla=table["pla_runs"] * per9,
                         state_pla=table["state_pla_runs"] * per9)  # fmt: skip
 
 
@@ -230,6 +234,7 @@ def games(df: pd.DataFrame) -> pd.DataFrame:
         pitcher_name=("pitcher_name", "first"),
         pitches=("row_type", lambda s: int((s == "pitch").sum())),
         outs_made=("outs_made", "sum"), runs=("runs", "sum"),
+        earned_runs=("earned_runs", "sum"),
         **{c: (c, "sum") for c in ("pitching_rv", "state_rv", "state_stuff_rv",
                                    "state_location_rv", "result_rv", "play_rv", "actual_rv",
                                    "x_dp", "dp", *PLA_RUNS)},
@@ -257,6 +262,7 @@ def innings(df: pd.DataFrame, league: dict) -> pd.DataFrame:
         bases_start=("bases", "first"), outs_start=("outs", "first"),
         re_start=("re_before", "first"), re_peak=("re_before", "max"),
         re_left=("re_after", "last"), outs_end=("outs_post", "last"), runs=("runs", "sum"),
+        earned_runs=("earned_runs", "sum"),
         outs_made=("outs_made", "sum"), state_rv=("state_rv", "sum"), stuff=("state_stuff_rv", "sum"),
         location=("state_location_rv", "sum"), result_rv=("result_rv", "sum"),
         play_rv=("play_rv", "sum"), actual_rv=("actual_rv", "sum"),
@@ -267,7 +273,7 @@ def innings(df: pd.DataFrame, league: dict) -> pd.DataFrame:
         jam_re=("re_before", "first"), jam_runs=("runs", "sum"), jam_saved=("actual_rv", "sum"),
         jam_state_rv=("state_rv", "sum"))  # fmt: skip
     out = pla(out.join(jam).reset_index())
-    expected = by_season(out, league["ra9"]) * out["ip"] / 9
+    expected = by_season(out, league["era"]) * out["ip"] / 9
     out["story"] = [story(r, d) for r, d in
                     zip(out.itertuples(), expected - out["state_pla_runs"])]  # fmt: skip
     return out
@@ -304,9 +310,10 @@ def run(rows: pd.DataFrame, models, mix, by_count, env, re, out_type) -> pd.Data
 OUT_COLS = ["game_pk", "game_date", "inning", "top", "at_bat_index", "event_index", "pitch_number",
             "row_type", "pitcher", "pitcher_name", "batter", "batter_name", "stand", "outs",
             "bases", "balls", "strikes", "pt", "group", "plate_x", "plate_z", "observed", "events",
-            "trajectory", "runs", "outs_made", "re_before", "re_after", "stuff_rv", "pitching_rv",
-            "location_rv", "observed_rv", "state_rv", "state_stuff_rv", "state_location_rv",
-            "context_rv", "result_rv", "play_rv", "actual_rv", *PLA_RUNS, "x_dp", "dp"]  # fmt: skip
+            "trajectory", "runs", "earned_runs", "outs_made", "re_before", "re_after", "stuff_rv",
+            "pitching_rv", "location_rv", "observed_rv", "state_rv", "state_stuff_rv",
+            "state_location_rv", "context_rv", "result_rv", "play_rv", "actual_rv", *PLA_RUNS,
+            "x_dp", "dp"]  # fmt: skip
 
 
 def main() -> None:

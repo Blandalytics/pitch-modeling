@@ -167,41 +167,43 @@ allowed. `--innings` sums these per pitcher and half-inning, with peak trouble (
 
 ### PLA
 
-Every pitch's value is also given in runs allowed: the league's runs per pitch that season (0.0305
-in 2026, `constants/pla_league.json`), less its run value. PLA puts their sum on a per-9 scale:
+Every pitch's value is also given in earned runs: the league's earned runs per pitch that season
+(0.0280 in 2026), less its run value over the league's mean (0.0008). PLA puts their sum on a per-9
+scale, so it reads like ERA:
 
 ```
-pitch runs = league runs per pitch - run value
+pitch runs = league earned runs per pitch - (run value - league mean run value)
 PLA        = 9 x pitch runs / IP
 ```
 
-So pitch runs add up like runs, from any starting point. An average pitch is worth about 0.03, and
-good ones are below 0, so a run of excellent pitches can lower the total (1.5% of pitcher innings
-finish below 0).
+A season's pitch runs sum to its earned runs, so league PLA equals league ERA (4.18 in 2026). Pitch
+runs add up like runs, from any starting point. An average pitch is worth about 0.028 and good ones
+are below 0, so a run of excellent pitches can lower the total (1.7% of pitcher innings finish below
+0). The league rates are in `constants/pla_league.json`.
 
 | column | in | meaning |
 |---|---|---|
 | `pla_runs`, `pla` | pitches, innings, games / innings, games | from `pitching_rv` (count only): how well he pitched |
 | `state_pla_runs`, `state_pla` | the same | in-game version, from `state_rv` (count, bases and outs): how well he pitched in the spots he was in |
-| `ra9` | innings, games | runs that scored per 9, for comparison |
+| `earned_runs`, `era` | the same | earned runs that scored while he pitched, for comparison |
 
-* **All runs count, not only earned ones,** so compare PLA with runs per 9 rather than ERA. League PLA
-  is 4.43 in 2026, against 4.55 runs per 9: the models' values average slightly above zero.
+* **`era` is not always the official one.** It counts the runs that scored while he was pitching, not
+  the ones charged to him, so the two differ when runners are inherited.
 * **Pitches per out count.** Each pitch adds the league rate, so a quick inning has a lower PLA than a
   long one with the same quality of pitches.
 * **Pitches the models do not score** count as average. Rows that are not pitches count as 0.
 
 IP counts every out made while he was pitching (`outs_made`); four seasons of them match MLB's
-official totals exactly. For any other split, sum `pla_runs`, `state_pla_runs`, `runs` and
-`outs_made` and pass the table to `game_state.pla()`. Do not average PLAs. One inning is a small
+official totals exactly. For any other split, sum `pla_runs`, `state_pla_runs`, `earned_runs`
+and `outs_made` and pass the table to `game_state.pla()`. Do not average PLAs. One inning is a small
 sample: a typical inning PLA can be far from his game PLA, and with no outs there is none.
 
 `story` calls an inning well or poorly pitched when `state_pla_runs` is 0.1 or more under or over the
-league's runs for the outs he got.
+league's earned runs for the outs he got.
 
 Over a season the two PLAs nearly agree (r = 0.990, 521 pitcher-seasons of 100+ IP); they part ways
-within a game. In alternating-game halves, `pla` tracks runs allowed in the other half (r = 0.30)
-better than runs allowed does (0.20).
+within a game. In alternating-game halves, `pla` tracks ERA in the other half (r = 0.29) better
+than ERA does (0.18).
 
 ### How It Differs From Pitching
 

@@ -16,7 +16,8 @@ constants/run_expectancy_state.json
              without this every pitcher looks unlucky with runners on.
 
 constants/pla_league.json  (--steps pla, on game_state.py's outputs instead of seasons)
-    runs_per_pitch, which every pitch's PLA runs start from, and runs per 9 innings, by season
+    by season: earned_runs_per_pitch, which every pitch's PLA runs start from, the mean run values
+    they are measured against, and ERA
 
 models/out_type_lgb_2326.json
     P(ground / air / popup | field out) from the pitch, with location (Pitching) and without
@@ -199,13 +200,16 @@ def play_weights(files: list[str], a, env: dict) -> np.ndarray:
 
 
 def pla_league(files: list[str]) -> dict:
-    """Runs per pitch and per 9 innings by season."""
-    df = pd.concat([pd.read_parquet(f, columns=["game_date", "row_type", "runs", "outs_made"])
-                    for f in files])  # fmt: skip
-    t = df.assign(pitches=df["row_type"].eq("pitch")).groupby(df["game_date"].str[:4])[
-        ["runs", "pitches", "outs_made"]].sum()  # fmt: skip
-    return {"runs_per_pitch": (t["runs"] / t["pitches"]).round(6).to_dict(),
-            "ra9": (27 * t["runs"] / t["outs_made"]).round(4).to_dict()}  # fmt: skip
+    """Earned runs per pitch and per 9 innings, and the mean of each value PLA uses, by season."""
+    values = list(gs.PLA_RUNS.values())
+    cols = ["game_date", "row_type", "earned_runs", "outs_made", *values]
+    df = pd.concat([pd.read_parquet(f, columns=cols) for f in files])
+    year = df["game_date"].str[:4]
+    t = df.assign(pitches=df["row_type"].eq("pitch")).groupby(year)[
+        ["earned_runs", "pitches", "outs_made"]].sum()  # fmt: skip
+    return {"earned_runs_per_pitch": (t["earned_runs"] / t["pitches"]).round(6).to_dict(),
+            "era": (27 * t["earned_runs"] / t["outs_made"]).round(4).to_dict(),
+            **df.groupby(year)[values].mean().round(6).to_dict()}  # fmt: skip
 
 
 def main() -> None:
