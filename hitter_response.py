@@ -33,6 +33,9 @@ strike zone, leaving out the pitch being valued:
     aware_decisions  decisions with a swing worth v_swing + AwareContact_h + P(in play | swing) *
                      Power_h: the choice is worth more where they make more and harder contact.
 
+Decisions and aware_decisions also split into the value added on pitches in the zone and out of it
+(summary: *_in_zone + *_out_zone = the total). In the zone means any part of the ball touches it.
+
 Dropped: pitches that ended in something the models do not predict (errors, interference, hit by
 pitch), and, by score_pitches.features, bunts, pitchouts and automatic balls and strikes.
 """
@@ -64,7 +67,8 @@ COMPONENTS = {  # value -> what one of it is per
 ID_COLS = ["game_pk", "game_date", "season", "at_bat_index", "pitch_number", "batter",
            "batter_name", "bat_team", "stand", "pitcher", "pitcher_name", "p_throws", "pt", "group",
            "balls", "strikes", "plate_x", "plate_z", "zone_x", "zone_z", "zone_top", "zone_bot",
-           "outcome", "swing", "in_play"]  # fmt: skip
+           "in_zone", "outcome", "swing", "in_play"]  # fmt: skip
+BALL = abs_2026.EDGE_X - 17 / 24  # ft: the ball's radius
 
 
 # ---- expected outcomes ----------------------------------------------------------------------
@@ -140,7 +144,8 @@ def respond(df: pd.DataFrame, by_count: pd.DataFrame, xwoba: xwoba_ev.Model) -> 
 def strike_zone(df: pd.DataFrame) -> pd.DataFrame:
     """zone_x, zone_z: where the pitch crossed the plate in feet, with the height moved from the
     pitch's own zone to the hitter's usual one (zone_bot, zone_top: their season median), so every
-    pitch can sit on one drawing of the zone. In 2026 it is the ABS zone, the one being called."""
+    pitch can sit on one drawing of the zone. in_zone: whether the ball touched the pitch's own
+    zone. In 2026 it is the ABS zone, the one being called."""
     abs_zone = "sz_top_abs" in df
     top = df["sz_top_abs"].fillna(df["sz_top"]) if abs_zone else df["sz_top"]
     bot = df["sz_bot_abs"].fillna(df["sz_bot"]) if abs_zone else df["sz_bot"]
@@ -149,6 +154,7 @@ def strike_zone(df: pd.DataFrame) -> pd.DataFrame:
     share = (df["plate_z"] - bot) / (top - bot)
     df["zone_z"] = df["zone_bot"] + share * (df["zone_top"] - df["zone_bot"])
     df["zone_x"] = df["plate_x"].astype(float)
+    df["in_zone"] = (df["zone_x"].abs() <= abs_2026.EDGE_X) & df["plate_z"].between(bot - BALL, top + BALL)
     return df
 
 
@@ -231,12 +237,15 @@ def tune(df: pd.DataFrame, column: str, min_n: int = 100) -> pd.DataFrame:
 
 def summary(df: pd.DataFrame, by=("batter", "season")) -> pd.DataFrame:
     """Each value per hitter: aggression in points of swing rate, the others in runs per 100 of
-    what each is measured on (COMPONENTS)."""
-    g = df.groupby(list(by))
+    what each is measured on (COMPONENTS). The *_in_zone and *_out_zone values are both per 100 of
+    all pitches, so they add up to the decision value they split."""
+    parts = {f"{c}_{side}_zone": df[c].where(df["in_zone"] == (side == "in"), 0.0)
+             for c in ("decisions", "aware_decisions") for side in ("in", "out")}  # fmt: skip
+    g = df.assign(**parts).groupby(list(by))
     out = g.agg(name=("batter_name", "last"), team=("bat_team", "last"), pitches=("swing", "size"),
                 swings=("swing", "sum"), balls_in_play=("power", "count"), xwoba_contact=("xwoba", "mean"),
-                )  # fmt: skip
-    return out.join(100 * g[list(COMPONENTS)].mean()).reset_index()
+                zone_rate=("in_zone", "mean"))  # fmt: skip
+    return out.join(100 * g[[*COMPONENTS, *parts]].mean()).reset_index()
 
 
 def build(raw: pd.DataFrame, count: str = "post", use_abs: bool = True) -> pd.DataFrame:

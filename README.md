@@ -171,6 +171,9 @@ pitch's expected value.
   chance of a ball in play, to the value of a swing. The pitch being valued is always left out of
   the maps, and a switch hitter's sides are mapped apart. Kernel widths and shrinkage were chosen
   by leave-one-out error (`--tune`).
+* **In and out of the zone:** the summary splits both decision values into `*_in_zone` and
+  `*_out_zone`. Both are per 100 of all pitches, so they add up to the total. A pitch is in the zone
+  if any part of the ball touches it (`in_zone` in the per-pitch file).
 * **Dropped:** errors, interference and hit by pitch, on top of what the scorer already leaves out
   (bunts, pitchouts, automatic balls and strikes). Fielder's choices, sacrifice flies and double
   plays are outs, as in the models' training.
