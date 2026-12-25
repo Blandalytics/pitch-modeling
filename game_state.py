@@ -26,8 +26,8 @@ and because V telescopes, over any stretch of a half-inning
 state_rv splits further: state_stuff_rv (league location mix) + state_location_rv. ``context_rv``
 is state_rv - pitching_rv: what this base-out state added to the same pitch's count-only value.
 PLA_RUNS restates the values as earned runs (see pitch_runs()): the league's earned runs per pitch,
-less how far pitching_rv (``pla_runs``) or state_rv (``state_pla_runs``) is above the league's.
-PLA is their sum x 9 / IP. ``x_dp`` is the pitch's double-play chance (0 without a man on first and
+less how far pitching_rv (``pla_runs``) or state_rv (``narrative_pla_runs``) is above the league's.
+PLA is their sum x 9 / IP; from state_rv it is Narrative PLA. ``x_dp`` is the pitch's double-play chance (0 without a man on first and
 under two outs).
 """
 
@@ -47,7 +47,7 @@ import score_pitches as sp
 STATE_FILE = "run_expectancy_state.json"  # constants/
 OUT_TYPE_FILE = "out_type_lgb_2326.json"  # models/
 PLA_FILE = "pla_league.json"  # constants/
-PLA_RUNS = {"pla_runs": "pitching_rv", "state_pla_runs": "state_rv"}
+PLA_RUNS = {"pla_runs": "pitching_rv", "narrative_pla_runs": "state_rv"}
 OUT_TYPES = ("ground_out", "air_out", "popup_out")
 CONTACT = (*OUT_TYPES, "single", "double", "triple", "home_run")
 PLAYS = ("ball", "called_strike", "swinging_strike", "foul", *CONTACT)  # OUTCOMES, outs split
@@ -57,7 +57,7 @@ OUT_TYPE_COLS = sp.LAYER_COLS  # location, count, hands and stuff
 OUT_TYPE_STUFF = [c for c in OUT_TYPE_COLS if c not in ("x_b", "z_n")]
 DP_EVENTS = frozenset(["grounded_into_double_play", "double_play", "triple_play"])
 JAM = 0.9  # expected runs at the start of a plate appearance that make it a jam
-QUALITY = 0.1  # state_pla_runs under / over the league's for his outs: pitched well / poorly
+QUALITY = 0.1  # narrative_pla_runs under / over the league's for his outs: pitched well / poorly
 CHAIN = ["game_pk", "inning", "top"]
 ORDER = [*CHAIN, "at_bat_index", "event_index"]
 
@@ -224,7 +224,7 @@ def pla(table: pd.DataFrame) -> pd.DataFrame:
     ip = table["outs_made"] / 3
     per9 = 9 / ip.where(ip > 0)
     return table.assign(ip=ip, era=table["earned_runs"] * per9, pla=table["pla_runs"] * per9,
-                        state_pla=table["state_pla_runs"] * per9)  # fmt: skip
+                        narrative_pla=table["narrative_pla_runs"] * per9)  # fmt: skip
 
 
 def games(df: pd.DataFrame) -> pd.DataFrame:
@@ -275,7 +275,7 @@ def innings(df: pd.DataFrame, league: dict) -> pd.DataFrame:
     out = pla(out.join(jam).reset_index())
     expected = by_season(out, league["era"]) * out["ip"] / 9
     out["story"] = [story(r, d) for r, d in
-                    zip(out.itertuples(), expected - out["state_pla_runs"])]  # fmt: skip
+                    zip(out.itertuples(), expected - out["narrative_pla_runs"])]  # fmt: skip
     return out
 
 

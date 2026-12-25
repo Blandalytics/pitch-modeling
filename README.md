@@ -183,8 +183,8 @@ are below 0, so a run of excellent pitches can lower the total (1.7% of pitcher 
 
 | column | in | meaning |
 |---|---|---|
-| `pla_runs`, `pla` | pitches, innings, games / innings, games | from `pitching_rv` (count only): how well he pitched |
-| `state_pla_runs`, `state_pla` | the same | in-game version, from `state_rv` (count, bases and outs): how well he pitched in the spots he was in |
+| `pla_runs`, `pla` | pitches, innings, games / innings, games | standard PLA, from `pitching_rv` (count only): how well he pitched |
+| `narrative_pla_runs`, `narrative_pla` | the same | Narrative PLA, from `state_rv` (count, bases and outs): how well he pitched in the spots he was in |
 | `earned_runs`, `era` | the same | earned runs that scored while he pitched, for comparison |
 
 * **`era` is not always the official one.** It counts the runs that scored while he was pitching, not
@@ -194,11 +194,11 @@ are below 0, so a run of excellent pitches can lower the total (1.7% of pitcher 
 * **Pitches the models do not score** count as average. Rows that are not pitches count as 0.
 
 IP counts every out made while he was pitching (`outs_made`); four seasons of them match MLB's
-official totals exactly. For any other split, sum `pla_runs`, `state_pla_runs`, `earned_runs`
+official totals exactly. For any other split, sum `pla_runs`, `narrative_pla_runs`, `earned_runs`
 and `outs_made` and pass the table to `game_state.pla()`. Do not average PLAs. One inning is a small
 sample: a typical inning PLA can be far from his game PLA, and with no outs there is none.
 
-`story` calls an inning well or poorly pitched when `state_pla_runs` is 0.1 or more under or over the
+`story` calls an inning well or poorly pitched when `narrative_pla_runs` is 0.1 or more under or over the
 league's earned runs for the outs he got.
 
 Over a season the two PLAs nearly agree (r = 0.990, 521 pitcher-seasons of 100+ IP); they part ways
