@@ -65,7 +65,7 @@ SHEET = [["aggression", "decisions", "contact"], ["power", "aware_decisions", "a
 
 # ---- the heatmaps' frame, in inches ---------------------------------------------------------
 HALF, TALL = 20, 54  # each way from the middle of the plate, and up from the ground
-ZONE = 10  # the zone's half-width: the plate's and a ball's radius
+ZONE = 8.5  # the zone's half-width: the plate's, as on the pitcher cards
 PLATE = [(-8.5, 1), (-8.25, 2), (0, 3), (8.25, 2), (8.5, 1)]  # its point away from the pitcher
 STANDS = 17.1  # where "Stands Here" sits, towards the hitter
 NX, NZ = 135, 181  # grid points

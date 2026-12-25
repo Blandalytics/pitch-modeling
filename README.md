@@ -184,8 +184,8 @@ Heatmaps: the pitcher's view, with the strike zone in thirds, the plate, and the
 stands on. A map is the hitter's values spread by location over the pitches they saw, so it adds up
 to the total under its title. Every hitter shares one color scale per value, on which the median
 regular just reaches the outer band. `--single` draws each value on its own image, and `--side`
-picks a switch hitter's side. The zone drawn is a ball's radius wider than the plate on each side,
-and in 2026 it is the ABS zone.
+picks a switch hitter's side. The zone drawn is the plate's 17 inches wide, as on the pitcher cards,
+and the hitter's own height. In 2026 it is the ABS zone.
 
 ## How it works
 
