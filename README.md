@@ -134,6 +134,64 @@ for col, name in (("stuff_rv", "Stuff+"), ("pitching_rv", "Pitching+"), ("locati
     g[name] = 100 + 15 * (g[col] - c[col]["mean"]) / c[col]["sd"]
 ```
 
+## In-Game Values (Count, Bases and Outs)
+
+`score_pitches.py` prices a pitch by its count alone, which is right for judging the pitcher. For
+telling the story of a game, `game_state.py` prices the same outcome probabilities in the full
+state the pitch was thrown in: count, bases and outs.
+
+```bash
+python statsapi_pitches.py --game 824972 --out game.parquet      # or --start / --end dates
+python game_state.py game.parquet --out values.csv --innings innings.csv --pitcher "Framber Valdez"
+```
+
+`statsapi_pitches.py` writes one row per pitch, plus one per event between pitches (steals, wild
+pitches, pickoffs, intentional walks), so an inning's rows account for all its runs. Its file also
+works in `score_pitches.py` with `--count pre`. All values are runs, + = good for the pitcher:
+
+| column | meaning |
+|---|---|
+| `actual_rv` | what the row did to the inning: expected runs before, less expected runs after, less runs scored |
+| `state_rv` | what the pitch deserved in that spot (Pitching, priced by count, bases and outs) |
+| `state_stuff_rv`, `state_location_rv` | its Stuff and Location parts |
+| `result_rv` | the outcome it got, with the usual runner advancement, less `state_rv` |
+| `play_rv` | the rest: double plays turned or missed, extra bases, steals, wild pitches, unscored rows |
+| `context_rv` | `state_rv - pitching_rv`: what the bases and outs added to the pitch's value |
+| `x_dp`, `dp` | the pitch's double-play chance, and whether it got one (ground balls only) |
+
+`actual_rv = state_rv + result_rv + play_rv`, exactly, and over any part of an inning
+`sum(actual_rv)` = expected runs at the start, less expected runs left at the end, less runs
+allowed. `--innings` sums these per pitcher and half-inning, with peak trouble (`re_peak`), jams
+(`jam_*`: from the first plate appearance or entry with 0.9+ expected runs) and a short `story`.
+
+How it differs from Pitching:
+
+* **State values.** Expected runs for all 288 states, from every 2023-26 regular-season game.
+* **Outs by type.** The in-play model has one "field out". A LightGBM model on location, count and
+  stuff splits it into ground, air and popup outs (held-out log loss 0.857, against 0.952 for the
+  league rates), so grounders earn double plays and fly balls risk sacrifice flies.
+* **Men-on adjustment.** The pitch models do not see the runners, but hitters and defenses play
+  differently with men on: with a man on third and under two outs, singles are 20-53% more common
+  than the models expect. League-wide multipliers by base-out state correct for it.
+
+**Description, not skill.** Split-half reliability by alternating games, scaled to a full season,
+for 742 pitcher-seasons of 1,200+ pitches in 2023-26 (the models were trained on these seasons):
+
+| measure | reliability |
+|---|---|
+| `state_rv`, all pitches | 0.90 |
+| `state_rv` with runners in scoring position, less otherwise | 0.53 |
+| the same split in outcomes (`state_rv + result_rv`) | 0.08 |
+| `x_dp` per double-play situation | 0.83 |
+| actual double plays per situation | 0.28 |
+| runs saved per jam: `state_rv` / actual | 0.64 / 0.18 |
+
+So `result_rv`, `play_rv` and runs saved in jams say what happened; `state_rv` and `x_dp` are the
+ones to use for whether a pitcher tends to do it.
+
+`fit_game_state.py` refits `constants/run_expectancy_state.json` and
+`models/out_type_lgb_2326.json` from `statsapi_pitches.py` seasons.
+
 ## How it works
 
 Four chained models cover the pitch outcomes:

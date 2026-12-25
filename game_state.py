@@ -1,0 +1,295 @@
+"""In-game run values: every pitch priced in the count, bases and outs it was thrown in.
+
+    python game_state.py pitches.parquet --out game.csv [--innings innings.csv] [--pitcher ...]
+
+``pitches`` comes from statsapi_pitches.py: a ledger with one row per pitch, and one per event
+between pitches (steals, wild pitches, pickoffs, intentional walks), each with the state before
+and after it. V(bases, outs, count) is the league's expected runs from a state to the end of the
+half-inning (fit_game_state.py). Each row gets, in runs from the pitcher's side (+ = good):
+
+    actual_rv    V(before) - V(after) - runs scored: what the row did to the inning
+    state_rv     what the pitch deserved here: the nine Pitching outcome probabilities, each
+                 priced from this state (outs split into ground / air / popup, so a grounder is
+                 worth its double-play chance with a man on first), after a league-wide shift
+                 for how hitters and defenses play each base-out state
+    result_rv    the outcome it got (at the league's usual runner advancement), less state_rv
+    play_rv      the rest: extra bases taken or denied, double plays turned or missed, errors'
+                 extra bases, steals, wild pitches, and every row the models do not score
+
+    actual_rv = state_rv + result_rv + play_rv
+
+and because V telescopes, over any stretch of a half-inning
+
+    sum(actual_rv) = V(at the start) - V(at the end) - runs allowed
+
+state_rv splits further: state_stuff_rv (league location mix) + state_location_rv. ``context_rv``
+is state_rv - pitching_rv: what this base-out state added to the same pitch's count-only value.
+``x_dp`` is the pitch's double-play chance (0 without a man on first and under two outs).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import lightgbm as lgb
+import numpy as np
+import pandas as pd
+
+import abs_2026
+import score_pitches as sp
+
+STATE_FILE = "run_expectancy_state.json"  # constants/
+OUT_TYPE_FILE = "out_type_lgb_2326.json"  # models/
+OUT_TYPES = ("ground_out", "air_out", "popup_out")
+CONTACT = (*OUT_TYPES, "single", "double", "triple", "home_run")
+PLAYS = ("ball", "called_strike", "swinging_strike", "foul", *CONTACT)  # OUTCOMES, outs split
+TRAJECTORY = {"ground_ball": "ground_out", "popup": "popup_out", "fly_ball": "air_out",
+              "line_drive": "air_out"}  # fmt: skip
+OUT_TYPE_COLS = sp.LAYER_COLS  # location, count, hands and stuff
+OUT_TYPE_STUFF = [c for c in OUT_TYPE_COLS if c not in ("x_b", "z_n")]
+DP_EVENTS = frozenset(["grounded_into_double_play", "double_play", "triple_play"])
+JAM = 0.9  # expected runs at the start of a plate appearance that make it a jam
+QUALITY = 0.1  # runs of state_rv in an inning that count as pitching well / poorly
+CHAIN = ["game_pk", "inning", "top"]
+ORDER = [*CHAIN, "at_bat_index", "event_index"]
+
+
+def walk(bases: int) -> tuple[int, int]:
+    """Bases and runs after a walk: only forced runners move."""
+    if not bases & 1:
+        return bases | 1, 0
+    if not bases & 2:
+        return bases | 2, 0
+    return 7, int(bases == 7)
+
+
+class RunExpectancy:
+    """V[bases, outs, count] with a zero layer at outs = 3, and the plays priced from it."""
+
+    def __init__(self, V, contact, hbp, dp_ground, weights=None):
+        self.V = np.zeros((8, 4, sp.N_COUNT))
+        self.V[:, :3] = V
+        self.contact = np.asarray(contact, float)  # [bases, outs, CONTACT]: runs + V after
+        self.hbp = np.asarray(hbp, float)  # share of balls that hit the batter, by count
+        self.dp_ground = np.asarray(dp_ground, float)  # [bases, outs]: P(double play | ground out)
+        # [bases, outs, PLAYS]: how much more often each play happens in a base-out state than
+        # the models, which do not see the runners, expect (see fit_game_state.play_weights)
+        self.weights = np.ones((8, 3, len(PLAYS))) if weights is None else np.asarray(weights, float)
+        self.after = self._after()
+
+    @classmethod
+    def load(cls, path: Path) -> "RunExpectancy":
+        d = json.loads(Path(path).read_text())
+        return cls(d["V"], d["contact"], d["hbp_share"], d["dp_ground"], d.get("play_weights"))
+
+    def _after(self) -> np.ndarray:
+        """[bases, outs, count, PLAYS]: runs + V after each play."""
+        A = np.zeros((8, 3, sp.N_COUNT, len(PLAYS)))
+        A[..., 4:] = self.contact[:, :, None, :]
+        for b in range(8):
+            wb, wr = walk(b)
+            for o in range(3):
+                on_base, k = wr + self.V[wb, o, 0], self.V[b, o + 1, 0]
+                for c in range(sp.N_COUNT):
+                    balls, strikes = divmod(c, 3)
+                    ball = self.V[b, o, c + 3] if balls < 3 else on_base
+                    A[b, o, c, 0] = self.hbp[c] * on_base + (1 - self.hbp[c]) * ball
+                    A[b, o, c, 1:3] = self.V[b, o, c + 1] if strikes < 2 else k
+                    A[b, o, c, 3] = self.V[b, o, min(c + 1, balls * 3 + 2)]
+        return A
+
+    def value(self, bases, outs, balls, strikes) -> np.ndarray:
+        """V of each row's state (0 once the third out is made)."""
+        count = np.minimum(balls, 3) * 3 + np.minimum(strikes, 2)
+        return self.V[bases, np.minimum(outs, 3), count]
+
+
+    def reweight(self, plays: np.ndarray, bases: np.ndarray, outs: np.ndarray) -> np.ndarray:
+        """PLAYS probabilities moved to the league's behavior in each pitch's base-out state."""
+        P = plays * self.weights[bases, outs]
+        return P / P.sum(1, keepdims=True)
+
+
+# ---- type of out ----------------------------------------------------------------------------
+def out_type_matrix(df: pd.DataFrame, cols: list[str]) -> np.ndarray:
+    lefty = (df["p_throws"] == "L").to_numpy(np.float32)
+    return np.column_stack([lefty if c == "lefty" else df[c].to_numpy(np.float32) for c in cols])
+
+
+def load_out_type(path: Path) -> dict:
+    blob = json.loads(Path(path).read_text())
+    return {k: lgb.Booster(model_str=blob[k]) for k in ("pitching", "stuff")}
+
+
+def split_outs(P: np.ndarray, share: np.ndarray) -> np.ndarray:
+    """The nine OUTCOMES -> PLAYS: field_out divided into ground, air and popup outs."""
+    return np.column_stack([P[:, :4], P[:, [4]] * share, P[:, 5:]])
+
+
+def play_probs(scored: pd.DataFrame, out_type: dict, kind: str = "pitching") -> np.ndarray:
+    """PLAYS probabilities of each pitch at its location (pitching) or over the league's (stuff)."""
+    src, cols = {"pitching": ("pitching", OUT_TYPE_COLS),
+                 "stuff": ("stuff_asused", OUT_TYPE_STUFF)}[kind]  # fmt: skip
+    P = scored[[f"p_{o}_{src}" for o in sp.OUTCOMES]].to_numpy()
+    return split_outs(P, out_type[kind].predict(out_type_matrix(scored, cols)))
+
+
+def observed_play(df: pd.DataFrame) -> np.ndarray:
+    """Index into PLAYS of what happened (-1: none, or an out with no trajectory)."""
+    obs = df["observed"].astype("object")
+    out = obs == "field_out"
+    obs = obs.where(~out, df["trajectory"].map(TRAJECTORY))
+    return pd.Categorical(obs, categories=list(PLAYS)).codes.astype(int)
+
+
+def ground_dp(df: pd.DataFrame) -> pd.Series:
+    """Double plays on ground balls (bunts excluded: their trajectories are bunt_*)."""
+    return df["last_of_pa"] & df["events"].isin(DP_EVENTS) & (df["trajectory"] == "ground_ball")
+
+
+# ---- values ---------------------------------------------------------------------------------
+def ledger(rows: pd.DataFrame, re: RunExpectancy) -> pd.DataFrame:
+    """Every row in game order with V before and after it, and actual_rv."""
+    df = rows.sort_values(ORDER, kind="stable").reset_index(drop=True)
+    df["re_before"] = re.value(*(df[c].to_numpy(int) for c in ("bases", "outs", "balls", "strikes")))
+    df["re_after"] = re.value(
+        *(df[f"{c}_post"].to_numpy(int) for c in ("bases", "outs", "balls", "strikes")))
+    df["actual_rv"] = df["re_before"] - df["re_after"] - df["runs"]
+    return df
+
+
+def price(df: pd.DataFrame, scored: pd.DataFrame, re: RunExpectancy, out_type: dict) -> pd.DataFrame:
+    """Add the pitch values. ``df`` is ledger()'s frame, ``scored`` score_pitches.score() of it."""
+    at = scored["input_row"].to_numpy()
+    state = df.loc[at, ["bases", "outs"]].to_numpy(int)
+    cell = (state[:, 0], state[:, 1], sp._count(scored))
+    after, before = re.after[cell], re.V[cell]
+    new = pd.DataFrame(index=at)
+    for kind, src in (("state_rv", "pitching"), ("state_stuff_rv", "stuff")):
+        plays = re.reweight(play_probs(scored, out_type, src), *state.T)
+        new[kind] = before - (plays * after).sum(1)
+        if kind == "state_rv":
+            new["x_dp"] = plays[:, PLAYS.index("ground_out")] * re.dp_ground[cell[:2]]
+            new["x_ground_out"] = plays[:, PLAYS.index("ground_out")]
+    new["state_location_rv"] = new["state_rv"] - new["state_stuff_rv"]
+    for c in ("pt", "group", "observed", "stuff_rv", "pitching_rv", "location_rv", "observed_rv"):
+        new[c] = scored[c].to_numpy()
+    new["context_rv"] = new["state_rv"] - new["pitching_rv"]
+    out = df.join(new)
+    k = observed_play(out.loc[at])
+    got = np.where(k >= 0, before - after[np.arange(len(at)), np.maximum(k, 0)], np.nan)
+    # an out with no trajectory: price it at what the play itself did
+    got = np.where(np.isnan(got), out.loc[at, "actual_rv"], got)
+    out["result_rv"] = pd.Series(got - new["state_rv"].to_numpy(), index=at)
+    out["play_rv"] = out["actual_rv"] - out["state_rv"].fillna(0) - out["result_rv"].fillna(0)
+    out["dp"] = ground_dp(out)
+    return out
+
+
+def innings(df: pd.DataFrame, re: RunExpectancy) -> pd.DataFrame:
+    """One row per pitcher and half-inning: what he came into, what he allowed, and why.
+
+    re_start - runs - re_left = state_rv + result_rv + play_rv. A jam starts at the first plate
+    appearance (or pitching change) with JAM or more expected runs; jam_* cover the rest of his
+    inning from there, so jam_saved = the runs the jam was worth, less those that scored."""
+    d = df.assign(
+        pa_start=(df["balls"] == 0) & (df["strikes"] == 0),
+        new=df.groupby(CHAIN)["pitcher"].shift().ne(df["pitcher"]),
+    )
+    key = [*CHAIN, "pitcher"]
+    hot = (d["pa_start"] | d["new"]) & (d["re_before"] >= JAM)
+    d["in_jam"] = hot.groupby([d[k] for k in key]).cummax()
+    g = d.groupby(key, sort=False)
+    out = g.agg(
+        game_date=("game_date", "first"), pitcher_name=("pitcher_name", "first"),
+        pitches=("row_type", lambda s: int((s == "pitch").sum())),
+        bases_start=("bases", "first"), outs_start=("outs", "first"),
+        re_start=("re_before", "first"), re_peak=("re_before", "max"),
+        re_left=("re_after", "last"), outs_end=("outs_post", "last"), runs=("runs", "sum"),
+        state_rv=("state_rv", "sum"), stuff=("state_stuff_rv", "sum"),
+        location=("state_location_rv", "sum"), result_rv=("result_rv", "sum"),
+        play_rv=("play_rv", "sum"), actual_rv=("actual_rv", "sum"),
+        pitching_rv=("pitching_rv", "sum"), x_dp=("x_dp", "sum"), dp=("dp", "sum"),
+    )  # fmt: skip
+    jam = d[d["in_jam"]].groupby(key, sort=False).agg(
+        jam_re=("re_before", "first"), jam_runs=("runs", "sum"), jam_saved=("actual_rv", "sum"),
+        jam_state_rv=("state_rv", "sum"))  # fmt: skip
+    out = out.join(jam).reset_index()
+    out["story"] = [story(r) for r in out.itertuples()]
+    return out
+
+
+def story(r) -> str:
+    """A short label: what happened, how he pitched, and whether the two disagree. (A scoreless
+    inning always beats its half run of expectation, so only a mismatch is called out.)"""
+    well, poorly = r.state_rv >= QUALITY, r.state_rv <= -QUALITY
+    if r.runs:
+        what = f"{r.runs} Run{'s' if r.runs > 1 else ''} In"
+    elif r.outs_end < 3:
+        what = "Left Mid-Inning"
+    elif r.jam_re == r.jam_re:  # not NaN
+        what = "Escaped a Jam"
+    else:
+        what = "Scoreless"
+    how = "Pitched Well" if well else "Pitched Poorly" if poorly else "Pitched About Average"
+    if well and r.actual_rv <= -0.5:
+        how += ", Deserved Better"
+    if poorly and not r.runs and r.outs_end >= 3:
+        how += ", Got Away With It"
+    return f"{what}: {how}"
+
+
+def run(rows: pd.DataFrame, models, mix, by_count, env, re, out_type) -> pd.DataFrame:
+    """Ledger, pitch models and state values for statsapi_pitches rows."""
+    df = ledger(rows, re)
+    scored, _ = sp.score(df, models, mix, by_count, "pre", env)
+    return price(df, scored, re, out_type)
+
+
+OUT_COLS = ["game_pk", "game_date", "inning", "top", "at_bat_index", "event_index", "pitch_number",
+            "row_type", "pitcher", "pitcher_name", "batter", "batter_name", "stand", "outs",
+            "bases", "balls", "strikes", "pt", "group", "plate_x", "plate_z", "observed", "events",
+            "trajectory", "runs", "re_before", "re_after", "stuff_rv", "pitching_rv",
+            "location_rv", "observed_rv", "state_rv", "state_stuff_rv", "state_location_rv",
+            "context_rv", "result_rv", "play_rv", "actual_rv", "x_dp", "dp"]  # fmt: skip
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("data", help="statsapi_pitches.py output (.parquet or .csv)")
+    ap.add_argument("--out", required=True, help="per-row values (.parquet or .csv)")
+    ap.add_argument("--innings", help="also write one row per pitcher and half-inning")
+    ap.add_argument("--pitcher", nargs="+", help="only these pitchers (names or MLBAM ids)")
+    ap.add_argument("--models", type=Path, default=sp._default_dir("models"))
+    ap.add_argument("--constants", type=Path, default=sp._default_dir("constants"))
+    a = ap.parse_args()
+    rows = pd.read_parquet(a.data) if a.data.endswith(".parquet") else pd.read_csv(a.data)
+    if a.pitcher:
+        rows = rows[rows["pitcher_name"].isin(a.pitcher)
+                    | rows["pitcher"].astype(str).isin(a.pitcher)]  # fmt: skip
+    if rows.empty:
+        raise SystemExit("no rows to score")
+    mix, _, by_count = sp.load_constants(a.constants)
+    re = RunExpectancy.load(a.constants / STATE_FILE)
+    df = run(rows, sp.load_models(a.models), mix, by_count,
+             abs_2026.load(a.constants / abs_2026.FILE), re,
+             load_out_type(a.models / OUT_TYPE_FILE))  # fmt: skip
+
+    def write(frame: pd.DataFrame, path: str) -> None:
+        if path.endswith(".parquet"):
+            frame.to_parquet(path, index=False)
+        else:
+            frame.to_csv(path, index=False, encoding="utf-8-sig")
+
+    write(df[OUT_COLS], a.out)
+    print(f"{len(df):,} rows, {df['state_rv'].notna().sum():,} pitches scored -> {a.out}")
+    if a.innings:
+        table = innings(df, re)
+        write(table, a.innings)
+        print(f"{len(table):,} pitcher innings -> {a.innings}")
+
+
+if __name__ == "__main__":
+    main()
