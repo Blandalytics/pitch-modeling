@@ -3,19 +3,19 @@
     python hitter_charts.py response_2026.parquet --hitter "Isaac Paredes" --out charts/
     python hitter_charts.py response_2026.parquet --hitter 670623 --single --out charts/
 
-The look is the Batted Ball Charts page's (blandalytics.github.io, batted-balls/chart.js): the same
-vlag bands at 11 levels centred on no difference, lit as Tanaka contours from the upper left, the
-same boxed zone values, type and layout. --single draws each value on the page's own 1390 x 1215
-layout; the default is one sheet of all six.
+The colours, Tanaka contours (lit from the upper left) and type are the Batted Ball Charts page's
+(blandalytics.github.io, batted-balls/chart.js). The layout is the PLV Hitter Heatmaps' (PLV_viz,
+hitter_app/pages/heatmaps.py): the pitcher's view, 40 by 54 inches from the ground up, with the
+strike zone in thirds, the plate, and the side the hitter stands on. The default is one sheet of all
+six values, and --single draws each on its own.
 
 Each map is a hitter's values spread with a Gaussian kernel and summed, over the pitches they saw,
 so it shows where the value came from: colour needs both a difference and the pitches to make it
-on, and the map adds up to the hitter's total. The boxes are each zone's part of that total per
-100 pitches: inside, over the plate and outside, by above, in and below the zone. Values are
+on, and the map adds up to the hitter's total, given under its title per 100 pitches. Values are
 already against what the models expect of the league, whose own map is flat, so 0 is MLB average.
 
 Every hitter shares one colour scale per value (SCALE), and an aware value has its plain one's, so
-charts compare. The view is the catcher's.
+charts compare.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 from matplotlib import font_manager
 from matplotlib.collections import LineCollection
-from matplotlib.patches import Rectangle
+from matplotlib.patches import Polygon, Rectangle
 from matplotlib.textpath import TextPath
 from scipy import ndimage
 
@@ -62,10 +62,13 @@ TITLE = {"aggression": "Aggression", "decisions": "Decisions", "contact": "Conta
          "power": "Power", "aware_contact": "Aware Contact",
          "aware_decisions": "Aware Decisions"}  # fmt: skip
 SHEET = [["aggression", "decisions", "contact"], ["power", "aware_decisions", "aware_contact"]]
-COLUMNS, ROWS = ("Inside", "Over Plate", "Outside"), ("Above\nZone", "In Zone", "Below\nZone")
-PLATE = 17 / 24  # ft: the plate's half-width
-SPAN = 2.0  # ft each way from the middle of the zone
-N = 161  # grid points a side
+
+# ---- the heatmaps' frame, in inches ---------------------------------------------------------
+HALF, TALL = 20, 54  # each way from the middle of the plate, and up from the ground
+ZONE = 10  # the zone's half-width: the plate's and a ball's radius
+PLATE = [(-8.5, 1), (-8.25, 2), (0, 3), (8.25, 2), (8.5, 1)]  # its point away from the pitcher
+STANDS = 17.1  # where "Stands Here" sits, towards the hitter
+NX, NZ = 135, 181  # grid points
 
 
 def scale_of(component: str) -> float:
@@ -85,8 +88,7 @@ def unit(component: str) -> str:
 def value_map(g: pd.DataFrame, component: str, width: float | None = None):
     """(x, z, map): the hitter's values per 100 pitches seen, per square foot, on the grid."""
     width = width or WIDTH[component]
-    mid = (g["zone_top"].iloc[0] + g["zone_bot"].iloc[0]) / 2
-    x, z = np.linspace(-SPAN, SPAN, N), np.linspace(mid - SPAN, mid + SPAN, N)
+    x, z = np.linspace(-HALF, HALF, NX) / 12, np.linspace(0, TALL, NZ) / 12
     d = g[g[component].notna()]
     kx, kz = (np.exp(-0.5 * ((axis[:, None] - d[c].to_numpy(float)) / width) ** 2)
               for axis, c in ((x, "zone_x"), (z, "zone_z")))  # fmt: skip
@@ -94,15 +96,9 @@ def value_map(g: pd.DataFrame, component: str, width: float | None = None):
     return x, z, 100 * total / (2 * np.pi * width**2) / len(g)
 
 
-def zone_values(g: pd.DataFrame, component: str) -> np.ndarray:
-    """Each zone's part of the total per 100 pitches: rows above / in / below, columns inside /
-    over the plate / outside. The nine add up to the hitter's total."""
-    inside = g["zone_x"] * np.where(g["stand"] == "R", -1, 1)
-    col = np.select([inside > PLATE, inside >= -PLATE], [0, 1], 2)
-    row = np.select([g["zone_z"] > g["zone_top"], g["zone_z"] >= g["zone_bot"]], [0, 1], 2)
-    out = np.zeros((3, 3))
-    np.add.at(out, (row, col), g[component].fillna(0).to_numpy(float))
-    return 100 * out / len(g)
+def total(g: pd.DataFrame, component: str) -> str:
+    """The hitter's total, as the line under a map's title."""
+    return f"{fmt(component, 100 * g[component].sum() / len(g))} {unit(component)} per 100 Pitches"
 
 
 # ---- drawing, in the page's layout pixels ---------------------------------------------------
@@ -169,13 +165,16 @@ def tanaka(ax, lines, field, to_index, clip, weight=1.0):
     edges.set_clip_path(clip)
 
 
-def panel(cv: Canvas, g: pd.DataFrame, component: str, left, top, size, box_size=12.0, weight=1.0):
-    """One contour map with its zone lines and boxed zone values. Returns the zone values and the
-    middles of their columns and rows."""
+def panel(cv: Canvas, g: pd.DataFrame, component: str, left, top, per, weight=1.0):
+    """One contour map under the strike zone, ``per`` layout pixels to the inch."""
     x, z, m = value_map(g, component)
-    field, ax, per = m * scale_of(component), cv.ax, size / (2 * SPAN)
-    px, py = left + (x + SPAN) * per, top + (z[-1] - z) * per
-    clip = Rectangle((left, top), size, size, fc=BANDS[0], ec="none", zorder=1)
+    field, ax = m * scale_of(component), cv.ax
+
+    def at(inches_x, inches_z):  # the pitcher's view: the catcher's right is on the left
+        return left + (HALF - inches_x) * per, top + (TALL - inches_z) * per
+
+    px, py = at(12 * x, 12 * z)
+    clip = Rectangle((left, top), 2 * HALF * per, TALL * per, fc=BANDS[0], ec="none", zorder=1)
     ax.add_patch(clip)
     lines = []
     for level, colour in zip(LEVELS, BANDS[1:], strict=True):  # each band over the last, no seams
@@ -187,105 +186,60 @@ def panel(cv: Canvas, g: pd.DataFrame, component: str, left, top, size, box_size
             lines += [p for p in c.allsegs[0] if len(p) > 1]
             c.remove()
     if lines:
-        def to_index(at):
-            return np.array([(z[-1] - (at[:, 1] - top) / per - z[0]) / (z[1] - z[0]),
-                             ((at[:, 0] - left) / per) / (x[1] - x[0])])  # fmt: skip
+        def to_index(p):
+            return np.array([(p[:, 1] - py[0]) / (py[1] - py[0]), (p[:, 0] - px[0]) / (px[1] - px[0])])
 
         tanaka(ax, lines, field, to_index, clip, weight)
 
-    # the zone's edges run on across the map as the page's bucket lines do; the zone itself is solid
-    zone_top, zone_bot = (top + (z[-1] - g[c].iloc[0]) * per for c in ("zone_top", "zone_bot"))
-    edge_l, edge_r = (left + (s * PLATE + SPAN) * per for s in (-1, 1))
-    faint = {"color": "black", "alpha": 0.25, "lw": 2.78 * PT, "solid_capstyle": "butt", "zorder": 3}
-    for y in (zone_top, zone_bot):
-        ax.plot([left, edge_l], [y, y], **faint)
-        ax.plot([edge_r, left + size], [y, y], **faint)
-    for e in (edge_l, edge_r):
-        ax.plot([e, e], [top, zone_top], **faint)
-        ax.plot([e, e], [zone_bot, top + size], **faint)
-    ax.add_patch(Rectangle((edge_l, zone_top), edge_r - edge_l, zone_bot - zone_top, fc="none",
-                           ec="black", alpha=0.8, lw=2.78 * PT, zorder=3))  # fmt: skip
+    bold, thin = ({"color": "black", "lw": w * per * PT, "zorder": 3} for w in (0.43, 0.22))
+    bot, high = 12 * g["zone_bot"].iloc[0], 12 * g["zone_top"].iloc[0]
+    for i in (1, 2):
+        across, up = -ZONE + i * 2 * ZONE / 3, bot + i * (high - bot) / 3
+        ax.plot(*at(np.array([across, across]), np.array([bot, high])), **thin)
+        ax.plot(*at(np.array([-ZONE, ZONE]), np.array([up, up])), **thin)
+    corners = np.array([(-ZONE, bot), (-ZONE, high), (ZONE, high), (ZONE, bot)])
+    ax.add_patch(Polygon(np.column_stack(at(*corners.T)), fill=False, joinstyle="miter", **bold))
+    ax.add_patch(Polygon(np.column_stack(at(*np.array(PLATE).T)), fill=False, **thin))
 
-    values, right_handed = zone_values(g, component), g["stand"].iloc[0] == "R"
-    col_x = [(left + edge_l) / 2, (edge_l + edge_r) / 2, (edge_r + left + size) / 2]
-    row_y = [(top + zone_top) / 2, (zone_top + zone_bot) / 2, (zone_bot + top + size) / 2]
-    col_x = col_x if right_handed else col_x[::-1]  # inside is the catcher's left to a righty
-    for i, y in enumerate(row_y):
-        for j, cx in enumerate(col_x):
-            box = {"boxstyle": "round,pad=0.3", "fc": (1, 1, 1, 0.625), "ec": "#808080", "lw": 2.0}
-            cv.text(fmt(component, values[i, j]), cx, y, box_size, colour="black", bbox=box, zorder=4)
-    return values, col_x, row_y
+    lefty = g["stand"].iloc[0] == "L"
+    box = {"boxstyle": "round,pad=0.2", "color": "white", "alpha": 0.5}
+    cv.text("Stands Here", *at(STANDS if lefty else -STANDS, (bot + high) / 2), 1.08 * per,
+            colour="black", rotation=270 if lefty else 90, bbox=box, zorder=4)  # fmt: skip
 
 
-def colourbar(cv: Canvas, left, top, width, height, component: str | None, size=15.0):
-    """The page's discrete bar with its ends named above and below."""
-    h = height / len(STEPS)
+def footer(cv: Canvas, left, right, middle):
+    """The page's discrete bar laid flat with its ends named, and the wordmark."""
+    height, mark = 80, min(250, 0.21 * (right - left))
+    start, end = left + 120, right - mark - 150
+    w = (end - start) / len(STEPS)
     for i, c in enumerate(STEPS):
-        cv.ax.add_patch(Rectangle((left, top + height - (i + 1) * h), width, h + 0.5, fc=c, ec="none"))
-    less, more = {"aggression": ("Less\nOften", "More\nOften"), None: ("Less /\nWorse", "More /\nBetter"),
-                  }.get(component, ("Worse", "Better"))  # fmt: skip
-    x, gap = left + width / 2, 14
-    cv.text(more, x, top - gap, size, 500, LABEL_RED, va="bottom")
-    cv.text("Same", x, top + height / 2, size, 500, "black")
-    cv.text(less, x, top + height + gap, size, 500, LABEL_BLUE, va="top")
+        seam = 0.5 if i < len(STEPS) - 1 else 0
+        cv.ax.add_patch(Rectangle((start + i * w, middle - height / 2), w + seam, height, fc=c, ec="none"))
+    cv.text("Less/\nFewer", (left + start) / 2, middle, 11, 700, LABEL_BLUE)
+    cv.text("MLB\nAvg", (start + end) / 2, middle, min(8.5, 0.15 * w), 700, "black")
+    cv.text("More", end + 62, middle, 11, 700, LABEL_RED)
+    cv.wordmark(right, middle - 12, mark)
+    cv.text("Data: MLB Statcast", right, middle + 40, 7, colour=SUBHEADER, ha="right")
 
 
-def header(cv: Canvas, title, subtitle, left, right, mark):
-    cv.text(title, left, 28, 22, 700, HEADER, ha="left", va="top")
-    cv.text(subtitle, left, 98, 13, colour=SUBHEADER, ha="left", va="top")
-    cv.wordmark(right, 76, mark)
-
-
-def describe(g: pd.DataFrame, switch: bool) -> tuple[str, str]:
-    """The hitter's name and '2026' (with the side for a switch hitter, charted a side at a time)."""
-    side = f" ({g['stand'].iloc[0]}HH)" if switch else ""
-    return str(g["batter_name"].iloc[-1]), f"{int(g['season'].iloc[0])}{side}"
-
-
-def draw_single(g: pd.DataFrame, component: str, path: Path, switch=False, scale=2.0) -> None:
-    """One value on the page's 1390 x 1215 layout."""
-    name, when = describe(g, switch)
-    cv = Canvas(1390, 1215)
-    left, top, size, label_x = 286, 188.5, 900, 160
-    values, col_x, row_y = panel(cv, g, component, left, top, size)
-    for j, s in enumerate(COLUMNS):
-        cv.text(s, col_x[j], top + size + 18, 15, va="top")
-        cv.text(f"({fmt(component, values[:, j].sum())})", col_x[j], top + size + 68, 10, va="top")
-    for i, s in enumerate(ROWS):
-        cv.text(s, label_x, row_y[i] - 12, 15)
-        cv.text(f"({fmt(component, values[i].sum())})", label_x, row_y[i] + (48 if "\n" in s else 28), 10)
-    colourbar(cv, 1208, 313, 163, 652, component)
-    total = f"{fmt(component, values.sum())} {unit(component)} per 100 Pitches"
-    header(cv, name, f"{when} {TITLE[component]}\n{total}, Catcher's View", 60, 1371, 347)
-    cv.text("Data: MLB Statcast", label_x, 1165, 10, colour=SUBHEADER)
-    cv.save(path, scale)
-
-
-def draw_sheet(g: pd.DataFrame, path: Path, switch=False, scale=2.0) -> None:
-    """All six values on one sheet, the aware ones under the values they build on."""
-    name, when = describe(g, switch)
-    size, gap_x, gap_y, left, top = 600, 36, 92, 190, 262
-    width = left + 3 * size + 2 * gap_x + 238
-    height = top + 2 * size + gap_y + 124
+def draw(g: pd.DataFrame, rows: list[list[str]], path: Path, per: float, switch=False, scale=2.0) -> None:
+    """The values in ``rows`` on one image, ``per`` layout pixels to the inch."""
+    wide, tall, gap_x, gap_y, side, top = 2 * HALF * per, TALL * per, 44, 118, 44, 252
+    width = 2 * side + len(rows[0]) * wide + (len(rows[0]) - 1) * gap_x
+    height = top + len(rows) * tall + (len(rows) - 1) * gap_y + 148
     cv = Canvas(width, height)
-    for r, row in enumerate(SHEET):
+    hand = f" ({g['stand'].iloc[0]}HH)" if switch else ""  # a switch hitter is charted a side at a time
+    cv.text(f"{g['batter_name'].iloc[-1]}'s {int(g['season'].iloc[0])}{hand}", width / 2, 26, 17, 700,
+            HEADER, va="top")  # fmt: skip
+    maps = "Maps" if len(rows) > 1 else "Map"
+    cv.text(f"Hitter Response {maps}, {len(g):,} Pitches", width / 2, 90, 14, va="top")
+    for r, row in enumerate(rows):
         for c, component in enumerate(row):
-            x, y = left + c * (size + gap_x), top + r * (size + gap_y)
-            values, col_x, row_y = panel(cv, g, component, x, y, size, 9.5, 1.5)
-            cv.text(TITLE[component], x, y - 10, 15, 500, ha="left", va="bottom")
-            total = f"{fmt(component, values.sum())} {unit(component)}"
-            cv.text(total, x + size, y - 10, 12, colour=SUBHEADER, ha="right", va="bottom")
-            if c == 0:
-                for i, s in enumerate(ROWS):
-                    cv.text(s, left - 88, row_y[i], 12.5)
-            if r == 1:
-                for j, s in enumerate(COLUMNS):
-                    cv.text(s, col_x[j], y + size + 14, 12.5, va="top")
-    bar = left + 3 * size + 2 * gap_x + 48
-    colourbar(cv, bar, top + 250, 150, 2 * size + gap_y - 500, None, 14)
-    header(cv, name, f"{when} Hitter Response, per 100 Pitches\n{len(g):,} Pitches, Catcher's View",
-           left, bar + 150, 420)  # fmt: skip
-    cv.text("Data: MLB Statcast", bar + 150, height - 34, 10, colour=SUBHEADER, ha="right")
+            x, y = side + c * (wide + gap_x), top + r * (tall + gap_y)
+            panel(cv, g, component, x, y, per, 1.5 if per < 15 else 1.0)
+            cv.text(TITLE[component], x + wide / 2, y - 46, 14, 500, va="bottom")
+            cv.text(total(g, component), x + wide / 2, y - 12, 9, colour=SUBHEADER, va="bottom")
+    footer(cv, side, width - side, height - 74)
     cv.save(path, scale)
 
 
@@ -336,7 +290,7 @@ def main() -> None:
     ap.add_argument("--hitter", nargs="+", default=[], help="names or MLBAM ids")
     ap.add_argument("--season", type=int, help="default: the latest in the file")
     ap.add_argument("--side", choices=["L", "R"], help="a switch hitter's side (default: the usual one)")
-    ap.add_argument("--single", action="store_true", help="one image per value, on the page's layout")
+    ap.add_argument("--single", action="store_true", help="one image per value")
     ap.add_argument("--out", type=Path, default=Path("charts"))
     ap.add_argument("--scale", action="store_true", help="print SCALE fit to this file and stop")
     a = ap.parse_args()
@@ -354,10 +308,10 @@ def main() -> None:
         if a.single:
             for component in TITLE:
                 paths.append(a.out / f"{stem}_{component}.png")
-                draw_single(g, component, paths[-1], switch)
+                draw(g, [[component]], paths[-1], 24, switch)
         else:
             paths.append(a.out / f"{stem}.png")
-            draw_sheet(g, paths[-1], switch)
+            draw(g, SHEET, paths[-1], 12.5, switch)
         print("\n".join(map(str, paths)))
 
 

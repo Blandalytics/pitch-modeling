@@ -178,12 +178,14 @@ pitch's expected value.
   `launch_speed`, `launch_angle` and `spray_angle` (0 = center, pull side negative), all statfast
   columns. Pass whole games.
 
-The charts follow the [Batted Ball Charts](https://blandalytics.com/batted-balls) page: its bands,
-Tanaka contours, boxes and type. A map is the hitter's values spread by location over the pitches
-they saw, so it adds up to their total, and the boxes are each zone's part of it per 100 pitches.
-The view is the catcher's. Every hitter shares one color scale per value, on which the median
-regular just reaches the outer band. `--single` draws each value on the page's own layout, and
-`--side` picks a switch hitter's side. In 2026 the zone drawn is the ABS zone.
+The charts have the bands, Tanaka contours and type of the
+[Batted Ball Charts](https://blandalytics.com/batted-balls) page, in the layout of the PLV Hitter
+Heatmaps: the pitcher's view, with the strike zone in thirds, the plate, and the side the hitter
+stands on. A map is the hitter's values spread by location over the pitches they saw, so it adds up
+to the total under its title. Every hitter shares one color scale per value, on which the median
+regular just reaches the outer band. `--single` draws each value on its own image, and `--side`
+picks a switch hitter's side. The zone drawn is a ball's radius wider than the plate on each side,
+and in 2026 it is the ABS zone.
 
 ## How it works
 
