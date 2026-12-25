@@ -1,0 +1,84 @@
+"""Overpower Score: how thoroughly a pitcher's pitches beat hitters, from pitch outcomes alone.
+
+    Overpower = 100 x (whiffs + 1/2 called strikes + 1/3 fouls - hard contact) / pitches
+
+Balls and all other balls in play score 0. League average is about 23.7 (2023-26).
+
+    python overpower.py savant.csv [more files] --season 2026 --min 500 --out board.csv
+    python overpower.py savant.csv --by pitch_type --min 200
+
+Input is Baseball Savant's Statcast search export (.csv or .parquet), one row per pitch.
+"""
+
+import argparse
+
+import numpy as np
+import pandas as pd
+
+WEIGHTS = {"whiff": 1.0, "called_strike": 1 / 2, "foul": 1 / 3, "hard": -1.0, "other_bip": 0.0,
+           "ball": 0.0}  # fmt: skip
+# bunts, pitchouts, and automatic balls and strikes are not swing/take contests: left out
+OUTCOME = {"swinging_strike": "whiff", "swinging_strike_blocked": "whiff", "foul_tip": "whiff",
+           "called_strike": "called_strike", "foul": "foul", "ball": "ball",
+           "blocked_ball": "ball", "hit_by_pitch": "ball", "hit_into_play": "other_bip"}  # fmt: skip
+HARD = (5, 6)  # Savant launch_speed_angle: solid contact, barrel
+COLS = ["game_pk", "at_bat_number", "pitch_number", "game_year", "game_type", "pitcher",
+        "player_name", "pitch_type", "description", "events", "launch_speed_angle"]  # fmt: skip
+
+
+def classify(df: pd.DataFrame) -> pd.Series:
+    """Each pitch's scored outcome (a key of WEIGHTS), or NaN if the pitch is not scored."""
+    out = df["description"].astype(object).map(OUTCOME)
+    hard = (out == "other_bip") & df["launch_speed_angle"].isin(HARD)
+    bunt = df["events"].astype(object).fillna("").str.contains("bunt")
+    return out.mask(hard, "hard").mask(bunt)
+
+
+def score(df: pd.DataFrame) -> pd.DataFrame:
+    """The scored pitches, with their `outcome` and `overpower` points (-1 to 1)."""
+    df = df.assign(outcome=classify(df))
+    df = df[df["outcome"].notna()]
+    return df.assign(overpower=df["outcome"].map(WEIGHTS).astype(float))
+
+
+def leaderboard(scored: pd.DataFrame, keys: list[str], min_pitches: int = 1) -> pd.DataFrame:
+    """Overpower Score and its parts, all per 100 pitches; `se` is the score's sampling error."""
+    g = scored.groupby(keys, observed=True)
+    board = g.agg(name=("player_name", "last"), pitches=("overpower", "size"),
+                  overpower=("overpower", "mean"), sd=("overpower", "std"))  # fmt: skip
+    board["se"] = board.pop("sd") / np.sqrt(board["pitches"])
+    for o in ("whiff", "called_strike", "foul", "hard"):
+        board[o] = (scored["outcome"] == o).groupby([scored[k] for k in keys], observed=True).mean()
+    rates = ["overpower", "se", "whiff", "called_strike", "foul", "hard"]
+    board[rates] *= 100
+    board = board[board["pitches"] >= min_pitches]
+    return board.sort_values("overpower", ascending=False).reset_index()
+
+
+def read(path: str) -> pd.DataFrame:
+    if path.endswith(".parquet"):
+        return pd.read_parquet(path, columns=COLS)
+    return pd.read_csv(path, encoding="utf-8-sig", usecols=COLS)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("files", nargs="+")
+    ap.add_argument("--season", type=int)
+    ap.add_argument("--by", choices=["pitcher", "pitch_type"], default="pitcher")
+    ap.add_argument("--min", type=int, default=500, help="minimum pitches")
+    ap.add_argument("--out", help="write the full board to this .csv")
+    a = ap.parse_args()
+    df = pd.concat([read(f) for f in a.files], ignore_index=True)
+    df = df[df["game_type"] == "R"].drop_duplicates(["game_pk", "at_bat_number", "pitch_number"])
+    if a.season:
+        df = df[df["game_year"] == a.season]
+    keys = ["pitcher", "game_year"] + (["pitch_type"] if a.by == "pitch_type" else [])
+    board = leaderboard(score(df), keys, a.min)
+    if a.out:
+        board.to_csv(a.out, index=False, float_format="%.2f")
+    print(board.head(25).to_string(index=False, float_format="%.1f"))
+
+
+if __name__ == "__main__":
+    main()
