@@ -134,6 +134,57 @@ for col, name in (("stuff_rv", "Stuff+"), ("pitching_rv", "Pitching+"), ("locati
     g[name] = 100 + 15 * (g[col] - c[col]["mean"]) / c[col]["sd"]
 ```
 
+## Hitter Response
+
+What a hitter did with each pitch, against what the models expected from it.
+
+```bash
+python hitter_response.py statfast_2026.parquet --out response_2026.parquet --summary hitters_2026.csv
+python hitter_charts.py response_2026.parquet --hitter "Yordan Alvarez" --out charts/
+```
+
+![Six contour maps of where Yordan Alvarez added value in 2026](assets/example_sheet.png)
+
+The nine outcome probabilities behind Pitching are valued at the count the pitch was thrown in
+(`run_values_by_count.csv`, here + = good for the hitter). Each value is a step up the chain of
+models, so on a ball in play Decisions + Contact + Power is the batted ball's value less the
+pitch's expected value.
+
+| value | per | what it is |
+|---|---|---|
+| `aggression` | pitch | swing (1 or 0) minus the expected swing rate |
+| `decisions` | pitch | the expected value of the choice made (swing or take) minus the pitch's |
+| `contact` | swing | the whiff, the foul or the expected ball in play, minus the swing's expected value |
+| `power` | ball in play | the batted ball's value minus the expected ball in play's |
+| `aware_contact` | swing | Contact with a ball in play worth what this hitter's Power makes it worth there |
+| `aware_decisions` | pitch | Decisions with a swing worth what this hitter's Contact and Power make it worth there |
+
+* **Batted balls** are valued from exit velocity, launch angle and spray angle (`xwoba_ev.py`): the
+  site's 3D xwOBA method with exit velocity in place of bat speed, fit on 2023-26. It gives a
+  probability for each batted-ball outcome, and those are priced at the count's run values so they
+  can be set against the models' expected ball in play. Each ball is read from a fit that left its
+  game out (R² .596 on wOBA value).
+* **Hitter-aware** values come from smoothed maps of the hitter's own values around the zone.
+  Aware Contact adds their Power map to the value of a ball in play. Before two strikes that is
+  Contact weighted by `1 + Power / (ball in play - strike)`: over 1 where they do damage, under 1
+  where they don't. Aware Decisions adds their Aware Contact map, and their Power map times the
+  chance of a ball in play, to the value of a swing. The pitch being valued is always left out of
+  the maps, and a switch hitter's sides are mapped apart. Kernel widths and shrinkage were chosen
+  by leave-one-out error (`--tune`).
+* **Dropped:** errors, interference and hit by pitch, on top of what the scorer already leaves out
+  (bunts, pitchouts, automatic balls and strikes). Fielder's choices, sacrifice flies and double
+  plays are outs, as in the models' training.
+* **Input** also needs `call_code`, `events`, `event_desc`, `batter`, `batter_name`, `bat_team`,
+  `launch_speed`, `launch_angle` and `spray_angle` (0 = center, pull side negative), all statfast
+  columns. Pass whole games.
+
+The charts follow the [Batted Ball Charts](https://blandalytics.com/batted-balls) page: its bands,
+Tanaka contours, boxes and type. A map is the hitter's values spread by location over the pitches
+they saw, so it adds up to their total, and the boxes are each zone's part of it per 100 pitches.
+The view is the catcher's. Every hitter shares one color scale per value, on which the median
+regular just reaches the outer band. `--single` draws each value on the page's own layout, and
+`--side` picks a switch hitter's side. In 2026 the zone drawn is the ABS zone.
+
 ## How it works
 
 Four chained models cover the pitch outcomes:
@@ -174,6 +225,9 @@ batted-ball results) are valued with linear weights.
 | `constants/run_values.csv` | count-neutral (average) run value of each outcome; for reference, the scorer prices every value by count |
 | `constants/run_values_by_count.csv` | run value of each outcome in each count |
 | `constants/plus_scale_constants.json` | plus-scale constants: pitcher season / season × pitch type / game / game × pitch type (2020–26) |
+| `hitter_response.py` | hitter response values per pitch and per hitter |
+| `hitter_charts.py`, `assets/` | the contour maps, with the page's font (DM Sans, OFL) and wordmark |
+| `xwoba_ev.py`, `models/xwoba_ev.npz` | xwOBA from exit velocity, launch angle and spray angle |
 | `abs_2026.py`, `constants/abs_2026.json` | the 2026 ABS adjustment: reference zones and recalibrated stages |
 
 On all 709,099 scored 2026 pitches, this script reproduces the reference pipeline's values
