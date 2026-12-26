@@ -28,7 +28,8 @@ is state_rv - pitching_rv: what this base-out state added to the same pitch's co
 PLA_RUNS restates the values as earned runs (see pitch_runs()): the league's earned runs per pitch,
 less how far pitching_rv (``pla_runs``) or state_rv (``narrative_pla_runs``) is above the league's.
 PLA is their sum x 9 / IP; from state_rv it is Narrative PLA. ``x_dp`` is the pitch's double-play
-chance (0 without a man on first and under two outs).
+chance (0 without a man on first and under two outs). ``p_*`` are its Pitching chances of the four
+outcomes that move the count, which pa_rates() turns into PLV K% and BB%.
 """
 
 from __future__ import annotations
@@ -53,6 +54,9 @@ CONTACT = (*OUT_TYPES, "single", "double", "triple", "home_run")
 PLAYS = ("ball", "called_strike", "swinging_strike", "foul", *CONTACT)  # OUTCOMES, outs split
 TRAJECTORY = {"ground_ball": "ground_out", "popup": "popup_out", "fly_ball": "air_out",
               "line_drive": "air_out"}  # fmt: skip
+COUNT_PLAYS = ("ball", "called_strike", "swinging_strike", "foul")
+K_EVENTS = frozenset(["strikeout", "strikeout_double_play"])
+BB_EVENTS = frozenset(["walk", "intent_walk"])
 OUT_TYPE_COLS = sp.LAYER_COLS  # location, count, hands and stuff
 OUT_TYPE_STUFF = [c for c in OUT_TYPE_COLS if c not in ("x_b", "z_n")]
 DP_EVENTS = frozenset(["grounded_into_double_play", "double_play", "triple_play"])
@@ -184,6 +188,8 @@ def price(df: pd.DataFrame, scored: pd.DataFrame, re: RunExpectancy, out_type: d
     for c in ("pt", "group", "observed", "stuff_rv", "pitching_rv", "location_rv", "observed_rv"):
         new[c] = scored[c].to_numpy()
     new["context_rv"] = new["state_rv"] - new["pitching_rv"]
+    for o in COUNT_PLAYS:
+        new[f"p_{o}"] = scored[f"p_{o}_pitching"].to_numpy()
     out = df.join(new)
     k = observed_play(out.loc[at])
     got = np.where(k >= 0, before - after[np.arange(len(at)), np.maximum(k, 0)], np.nan)
@@ -195,7 +201,7 @@ def price(df: pd.DataFrame, scored: pd.DataFrame, re: RunExpectancy, out_type: d
     return out
 
 
-def load_pla(path: Path) -> dict[str, dict[int, float]]:
+def load_pla(path: Path) -> dict[str, dict]:
     return {k: {int(y): v for y, v in d.items()} for k, d in json.loads(Path(path).read_text()).items()}
 
 
@@ -227,8 +233,59 @@ def pla(table: pd.DataFrame) -> pd.DataFrame:
                         narrative_pla=table["narrative_pla_runs"] * per9)  # fmt: skip
 
 
-def games(df: pd.DataFrame) -> pd.DataFrame:
-    """One row per pitcher and game: runs, the summed values and PLA."""
+def count_outcomes(df: pd.DataFrame, keys: list[str]) -> tuple[pd.DataFrame, np.ndarray]:
+    """Mean COUNT_PLAYS chances of each unit's scored pitches in each count, [units, counts, 4]:
+    NaN in a count it threw no pitches in. The first item has the units, one row each."""
+    cols = [f"p_{o}" for o in COUNT_PLAYS]
+    d = df[[*keys, "balls", "strikes", *cols]].dropna(subset=cols)
+    m = d.assign(count=sp._count(d)).groupby([*keys, "count"], sort=False)[cols].mean().reset_index()
+    units = m[keys].drop_duplicates().reset_index(drop=True)
+    at = units.reset_index().merge(m, on=keys)
+    P = np.full((len(units), sp.N_COUNT, len(cols)), np.nan)
+    P[at["index"], at["count"]] = at[cols]
+    return units, P
+
+
+def count_chain(P: np.ndarray, hbp: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """K and BB per plate appearance when every one starts 0-0 and each pitch goes by the chances
+    P [units, counts, COUNT_PLAYS] of the count it is in. Balls in play and hit batters end it."""
+    ball, foul = P[..., 0] * (1 - hbp), P[..., 3]
+    strike = P[..., 1] + P[..., 2]
+    reach = np.zeros(P.shape[:2])
+    reach[:, 0] = 1
+    k, bb = np.zeros(len(P)), np.zeros(len(P))
+    for c in range(sp.N_COUNT):  # a pitch only ever leads to a later count, or back to its own
+        balls, strikes = divmod(c, 3)
+        n = reach[:, c] / (1 - foul[:, c]) if strikes == 2 else reach[:, c]
+        if balls < 3:
+            reach[:, c + 3] += n * ball[:, c]
+        else:
+            bb += n * ball[:, c]
+        if strikes < 2:
+            reach[:, c + 1] += n * (strike[:, c] + foul[:, c])
+        else:
+            k += n * strike[:, c]
+    return k, bb
+
+
+def pa_rates(df: pd.DataFrame, keys: list[str], league: dict, hbp: np.ndarray) -> pd.DataFrame:
+    """Actual K% and BB% (intentional walks included) and the ones the pitches deserved, PLV K%
+    and BB%, as fractions. The league's chances stand in for counts a unit threw nothing in."""
+    end = df["last_of_pa"].fillna(False).astype(bool)
+    t = df.assign(pa=end, k=end & df["events"].isin(K_EVENTS), bb=end & df["events"].isin(BB_EVENTS))
+    out = t.groupby(keys, sort=False).agg(pa=("pa", "sum"), k=("k", "sum"), bb=("bb", "sum"),
+                                          game_date=("game_date", "first")).reset_index()  # fmt: skip
+    units, P = count_outcomes(df, keys)
+    rates = by_season(units.merge(out, on=keys), league["count_outcomes"])
+    usual = np.stack([np.asarray(r) for r in rates]) if len(units) else P
+    units["plv_k_pct"], units["plv_bb_pct"] = count_chain(np.where(np.isnan(P), usual, P), hbp)
+    pa = out["pa"].where(out["pa"] > 0)
+    out = out.assign(k_pct=out["k"] / pa, bb_pct=out["bb"] / pa).drop(columns="game_date")
+    return out.merge(units, on=keys, how="left")
+
+
+def games(df: pd.DataFrame, league: dict, hbp: np.ndarray) -> pd.DataFrame:
+    """One row per pitcher and game: runs, the summed values, PLA, and K% and BB%."""
     g = df.groupby(["game_pk", "game_date", "pitcher"], sort=False)
     out = g.agg(
         pitcher_name=("pitcher_name", "first"),
@@ -239,7 +296,8 @@ def games(df: pd.DataFrame) -> pd.DataFrame:
                                    "state_location_rv", "result_rv", "play_rv", "actual_rv",
                                    "x_dp", "dp", *PLA_RUNS)},
     ).reset_index()  # fmt: skip
-    return pla(out)
+    keys = ["game_pk", "pitcher"]
+    return pla(out).merge(pa_rates(df, keys, league, hbp), on=keys, how="left")
 
 
 def innings(df: pd.DataFrame, league: dict) -> pd.DataFrame:
@@ -313,7 +371,7 @@ OUT_COLS = ["game_pk", "game_date", "inning", "top", "at_bat_index", "event_inde
             "trajectory", "runs", "earned_runs", "outs_made", "re_before", "re_after", "stuff_rv",
             "pitching_rv", "location_rv", "observed_rv", "state_rv", "state_stuff_rv",
             "state_location_rv", "context_rv", "result_rv", "play_rv", "actual_rv", *PLA_RUNS,
-            "x_dp", "dp"]  # fmt: skip
+            "x_dp", "dp", *(f"p_{o}" for o in COUNT_PLAYS)]  # fmt: skip
 
 
 def main() -> None:
@@ -349,7 +407,7 @@ def main() -> None:
     write(df[OUT_COLS], a.out)
     print(f"{len(df):,} rows, {df['state_rv'].notna().sum():,} pitches scored -> {a.out}")
     for path, table, unit in ((a.innings, lambda: innings(df, league), "innings"),
-                              (a.games, lambda: games(df), "games")):  # fmt: skip
+                              (a.games, lambda: games(df, league, re.hbp), "games")):  # fmt: skip
         if path:
             table = table()
             write(table, path)
