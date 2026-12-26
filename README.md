@@ -185,8 +185,7 @@ The charts cover the four plain values, not the hitter-aware ones. They have the
 [Batted Ball Charts](https://blandalytics.com/batted-balls) page, in the layout of the PLV Hitter
 Heatmaps: the pitcher's view, with the strike zone in thirds, the plate, and the side the hitter
 stands on. A map is the hitter's values spread by location over the pitches they saw, so it adds up
-to their total per 100 pitches. The line under each title is per 100 pitches for Aggression and
-Decisions, swings for Contact and batted balls (BBE) for Power. Every hitter shares one color scale per value, on which the median
+to the total under its title, per 100 pitches. Every hitter shares one color scale per value, on which the median
 regular just reaches the outer band. `--single` draws each value on its own image, and `--side`
 picks a switch hitter's side. The zone drawn is the plate's 17 inches wide, as on the pitcher cards,
 with its top and bottom 1.5 inches inside the hitter's own zone (in 2026, the ABS zone).
