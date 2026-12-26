@@ -232,7 +232,7 @@ of back-to-back seasons, 2023-26, 500 or more pitches in each (`--validate`):
 
 ## Pitch Mix Changes
 
-Which pitchers are throwing a different mix from last season's, and since when.
+Which pitchers are throwing a different mix from their own earlier one, and since when.
 
 ```bash
 python pitch_mix.py statfast_2025.parquet statfast_2026.parquet --out mix_alerts_2026.csv
@@ -240,39 +240,48 @@ python pitch_mix_charts.py statfast_2025.parquet statfast_2026.parquet --pitcher
 python pitch_mix.py statfast_2023.parquet ... statfast_2026.parquet --validate
 ```
 
-![Joey Cantillo's mix moved from 2025 by outing, with the alert on June 26, 2026](assets/example_mix.png)
+![Joey Cantillo's % difference from their earlier mix by pitch, with the alert on June 20, 2026](assets/example_mix.png)
 
-**Mix moved** is the share of a pitcher's pitches that went to a different pitch type since last
-season. A pitch that kept its velocity and movement but changed its label doesn't count, and one that
-is close counts in part. After each outing the mix is averaged back to the last detected change, so the
-line is steady while the mix is and still jumps when it changes. It only uses the outings so far.
+**The difference** is the share of a pitcher's pitches that went to a different pitch type. A pitch that
+kept its velocity and movement but changed its label doesn't count, and one that is close counts in part.
 
-**The alert** is the second straight outing at 27.5% or more, from 200 pitches on, for pitchers with 500
-or more last season. It needs no scoring, only pitch types, `release_speed`, `hb` and `ivb`. On 960 pairs
-of back-to-back seasons, 2023-26, 500 or more pitches in each (`--validate`):
+**The earlier mix** is everything the pitcher threw before in the season, with last season counted as the
+first 200 pitches of it: most of the comparison in April, a quarter of it by pitch 600. Pitchers with
+fewer than 100 pitches last season have only their own, so their line starts around pitch 300 to 400.
 
-| rule | alerts | lasted | caught |
-|---|---|---|---|
-| 25%, one outing | 390 | .66 | 1.00 |
-| 25%, three outings | 292 | .79 | .98 |
-| 27.5%, one outing | 289 | .77 | .95 |
-| **27.5%, two outings** | 228 | .86 | .91 |
-| 30%, one outing | 176 | .85 | .75 |
-| 30%, two outings | 141 | .91 | .66 |
+**The line** is the last 200 pitches against everything before them. Once a change may have begun, it is
+everything since that outing against everything before it. It only uses the pitches so far.
 
-*Lasted*: the mix was 20% or more from last season's over the rest of the season, where 200 or more
-pitches were left. *Caught*: of the pitchers 25% or more from last season's over the season, or from
-some point through its end. A 25% line catches those almost by definition.
+**The alert** is the 75th straight pitch at 27.5% or more, from pitch 200 on. It needs no scoring, only
+pitch types, `release_speed`, `hb`, `ivb` and the pitches' order. On 1,420 pitcher-seasons, 2024-26, of
+500 or more pitches (`--validate`):
+
+| rule | alerts | lasted | caught | caught, midseason |
+|---|---|---|---|---|
+| 25%, 75 pitches | 294 | .74 | .91 | .96 |
+| 25%, 100 pitches | 269 | .72 | .90 | .96 |
+| 27.5%, 50 pitches | 221 | .79 | .81 | .90 |
+| **27.5%, 75 pitches** | 195 | .83 | .78 | .90 |
+| 27.5%, 100 pitches | 174 | .85 | .76 | .85 |
+| 30%, 50 pitches | 144 | .85 | .60 | .69 |
+| 30%, 75 pitches | 126 | .88 | .56 | .62 |
+
+*Lasted*: over the rest of the season, where 200 or more pitches were left, the mix was 20% or more from
+the one before the change. *Caught*: of the pitchers 25% or more from last season's mix over the season,
+or from their own earlier mix from some outing through the end. *Midseason* is the second kind only.
 
 * **An alert means the mix is different now**, not that the change will last or that it helps.
-* **It costs some time.** The alert comes a median of about 100 pitches after one outing at 25%, and a
-  pitcher who sits just under the line can go months without one.
-* **The rule was picked on 2024-25.** In 2026 it held up: 69 alerts, .87 lasted, .85 caught.
+* **The rule was picked on 2024-25**, where .85 lasted and .82 were caught. 2026 was weaker: 65 alerts, .79
+  lasted, .70 caught.
+* **Changes from last season that build slowly or stay near the line can be missed.** Last season is only
+  there for the start of the year, and a possible change that hasn't set off the alert in 600 pitches is
+  let go. The line can drop or flicker when that happens.
 * `--min` sets the fewest pitches this season. The default, 200, is for use during a season. The rule was
   only tested on pitchers who reached 500.
 
-The chart's table is the usage before and since the point that splits the season into its two most
-different mixes, or last season against this one if the change was there from the start.
+On the chart, the dashed line is the alert's 27.5%. The table is the usage before and since the change, or
+last season against this one if the change was there from the start or there was none. Under it are the
+types whose usage moved by more than 10 points, over the last 200 pitches.
 
 ## How it works
 
@@ -317,7 +326,7 @@ batted-ball results) are valued with linear weights.
 | `hitter_response.py` | hitter response values per pitch and per hitter |
 | `hitter_charts.py`, `assets/` | the contour maps, with the page's font (DM Sans, OFL) and wordmark, and the README's examples |
 | `pitch_entropy.py` | entropy profiles of Location and Pitching value |
-| `pitch_mix.py`, `pitch_mix_charts.py` | pitch mix changes from last season: the alert list and the chart |
+| `pitch_mix.py`, `pitch_mix_charts.py` | pitch mix changes from a pitcher's earlier mix: the alert list and the chart |
 | `site/hitter-heatmaps/` | the blandalytics.com/hitter-heatmaps/ page, and `build.py`, which makes its data from `hitter_response.py`'s output (the data itself is not kept here) |
 | `xwoba_ev.py`, `models/xwoba_ev.npz` | xwOBA from exit velocity, launch angle and spray angle |
 | `abs_2026.py`, `constants/abs_2026.json` | the 2026 ABS adjustment: reference zones and recalibrated stages |
