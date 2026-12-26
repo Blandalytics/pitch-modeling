@@ -17,6 +17,10 @@
 .suggest-list li small{min-width:0; overflow:hidden; text-overflow:ellipsis}
 
 .results{display:grid; grid-template-columns:minmax(0, 580px) minmax(0, 1fr); gap:var(--space-600); align-items:start}
+/* all four maps together get more room than one */
+.results.wide{grid-template-columns:minmax(0, 720px) minmax(0, 1fr)}
+.results.wide .figure{max-width:720px}
+.results.wide .vals{grid-template-columns:minmax(0, 1fr)}
 .figure{margin:0; width:100%; max-width:580px; justify-self:center; border-radius:var(--radius-xl); overflow:hidden; background:#292C42;
   box-shadow:var(--shadow-pl-data-table-wrap-shadow)}
 .figure canvas{display:block; width:100%; height:auto}
@@ -39,7 +43,7 @@
 .how summary:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:4px; border-radius:4px}
 .how details[open] summary{margin-bottom:10px}
 
-@media (max-width:860px){.results{grid-template-columns:minmax(0, 1fr)} .side{max-width:580px; width:100%; justify-self:center}}
+@media (max-width:860px){.results,.results.wide{grid-template-columns:minmax(0, 1fr)} .results.wide .vals{grid-template-columns:repeat(2, minmax(0, 1fr))} .side{max-width:720px; width:100%; justify-self:center}}
 @media (max-width:600px){
   .page{padding:20px 16px 48px; gap:var(--space-400)}
   .row{gap:12px}

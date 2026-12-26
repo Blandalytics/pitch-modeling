@@ -2,8 +2,8 @@
 // canvas. The bands and Tanaka contours are Batted Ball Charts', the header Swing Profiles', and the
 // frame the PLV Hitter Heatmaps': the pitcher's view, 40 by 54 inches up from the ground.
 // Everything is laid out from the width the chart is shown at, and no text goes under 12 px, so a
-// phone gets a chart drawn for it rather than a small copy. At 1048 px it is the Python's image. The
-// shared image is its sheet: all four values, two by two.
+// phone gets a chart drawn for it rather than a small copy. All four values go two by two, as on the
+// Python's sheet, or one goes alone, as on its single chart.
 (() => {
   "use strict";
 
@@ -104,7 +104,8 @@
     y.title = y.line + Math.max(97 * k, 2.1 * f.title);
     y.total = y.title + Math.max(37 * k, 1.55 * f.total);
     y.top = y.total + Math.max(17 * k, 0.85 * f.total);
-    const down = TALL * per + 118 * k;  // from one row of maps to the next
+    // from one row of maps to the next: room for the titles between
+    const down = TALL * per + Math.max(118 * k, y.top - y.title + 1.5 * f.title);
     y.bottom = y.top + (rows - 1) * down + TALL * per;
     y.bar = y.bottom + Math.max(34 * k, 16);
     const bar = Math.max(80 * k, 2.5 * f.ends), gutter = Math.max(120 * k, 4 * f.ends);
@@ -202,7 +203,7 @@
     }
     path([[-ZONE, bot], [-ZONE, top], [ZONE, top], [ZONE, bot]], true, 0.43);
     path(PLATE, true, 0.22);
-    const lefty = view.side === "L", size = 3 * per;
+    const lefty = view.side === "L", size = Math.max(MIN_TEXT, 3 * per);
     ctx.save();
     ctx.translate(px(lefty ? STANDS : -STANDS), py((bot + top) / 2));
     ctx.rotate(lefty ? Math.PI / 2 : -Math.PI / 2);

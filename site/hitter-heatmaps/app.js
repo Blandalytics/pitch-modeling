@@ -1,8 +1,8 @@
-// Hitter Heatmaps page: a hitter's map for a season, one value at a time, a side at a time for a switch
-// hitter. Data, from build.py (Blandalytics/pitch-modeling, site/hitter-heatmaps): the bucket's
+// Hitter Heatmaps page: a hitter's four maps for a season, together or one at a time, a side at a time
+// for a switch hitter. Data, from build.py (Blandalytics/pitch-modeling, site/hitter-heatmaps): the bucket's
 // hitter-heatmaps/index.json (read at an hourly ?v=) lists every season's hitters, and a chart is one
 // record of <season>.bin, under 1 KB, read with a Range request at ?v=<index v>.
-// The URL hash holds the state: #<season>/<player>/<L|R>/<value>, e.g. #2026/665742/L/decisions
+// The URL hash holds the state: #<season>/<player>/<L|R>/<all or a value>, e.g. #2026/665742/L/all
 (function () {
   "use strict";
   // ?data=<url> swaps in a local build, on a local server only
@@ -12,7 +12,9 @@
   const $ = (id) => document.getElementById(id);
   const playerQ = $("playerQ"), playerList = $("playerList"), seasonSel = $("season"), valueBox = $("value"), batsBox = $("bats");
   const status = $("status"), results = $("results"), fig = $("fig"), figure = $("figure"), png = $("png");
+  const ALL = "all";
   const ABOUT = {
+    all: "Each map is the hitter against what MLB hitters would be expected to do with the same pitches. Red is where they swing more (Aggression) or gain runs (the other three), blue where they swing less or lose runs.",
     aggression: "Swings against how often these pitches are expected to be swung at. Red is where the hitter swings more, blue where they swing less. Neither is good or bad on its own.",
     decisions: "The value of choosing to swing or take, against what the pitch was expected to be worth. Red is where those choices gain runs, blue where they cost them.",
     contact: "What the hitter's swings turn into (whiffs, fouls and balls in play), against a typical swing at the same pitch. Red is where they gain runs, blue where they cost them.",
@@ -20,14 +22,14 @@
   };
 
   let index = null, roster = [], byId = {}, shown = null, seq = 0;
-  let state = { season: null, player: null, side: null, value: "decisions" };
+  let state = { season: null, player: null, side: null, value: ALL };
   const cache = {};
 
   // ---- helpers ----------------------------------------------------------------------------------
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const thousands = (n) => Number(n).toLocaleString("en-US");
   const seen = (e) => Object.values(e.sides).reduce((a, [, n]) => a + n, 0);
-  const isValue = (v) => H.VALUES.some((x) => x.key === v);
+  const isValue = (v) => v === ALL || H.VALUES.some((x) => x.key === v);
   function answer(r) {
     if (!r.ok) throw Object.assign(new Error(`${r.status} ${r.url}`), { status: r.status });
     return r;
@@ -74,9 +76,10 @@
   }
 
   // ---- drawing ----------------------------------------------------------------------------------
+  const sheet = (s) => [s.all.slice(0, 2), s.all.slice(2)];
   function drawShown() {
     const w = Math.round(figure.clientWidth);
-    if (shown && w) return H.render(fig, { ...shown, charts: [[shown.all[shown.i]]] }, w, Math.max(1, window.devicePixelRatio || 1));
+    if (shown && w) return H.render(fig, { ...shown, charts: shown.i < 0 ? sheet(shown) : [[shown.all[shown.i]]] }, w, Math.max(1, window.devicePixelRatio || 1));
     return null;
   }
   let drawnAt = 0;
@@ -99,7 +102,7 @@
     seasonSel.innerHTML = seasons.map((s) => `<option value="${s}">${s}</option>`).join("");
     seasonSel.value = String(state.season);
     seasonSel.disabled = seasons.length < 2;
-    chips(valueBox, "value", H.VALUES.map((v) => [v.key, v.name]), state.value);
+    chips(valueBox, "value", [[ALL, "All"], ...H.VALUES.map((v) => [v.key, v.name])], state.value);
     try {
       roster = rosterOf(state.season);
       byId = Object.fromEntries(roster.map((e) => [e.id, e]));
@@ -122,15 +125,17 @@
       const i = H.VALUES.findIndex((v) => v.key === state.value), what = H.VALUES[i];
       shown = { name: e.name, season: state.season, side: state.side, zone: doc.zone,
         all: H.VALUES.map((v, k) => ({ value: v.key, total: doc.total[k], map: doc.maps[k] })), i };
-      $("aboutTitle").textContent = what.name;
-      $("aboutText").textContent = ABOUT[what.key];
+      $("aboutTitle").textContent = what ? what.name : "All Four Maps";
+      $("aboutText").textContent = ABOUT[state.value];
       $("vals").innerHTML = H.VALUES.map((v, k) => `<div class="val${k === i ? " on" : ""}"><span>${v.name}</span>`
         + `<b>${H.signed(doc.total[k], v.digits)}</b><i>${v.unit} per 100 pitches</i></div>`).join("");
       $("sample").textContent = `${thousands(n)} pitches seen${sides.length > 1 ? ` batting ${state.side === "L" ? "left" : "right"}` : ""} in ${state.season}. `
         + "Everything is against MLB average, which is 0.";
-      fig.setAttribute("aria-label", `${e.name}'s ${state.season} ${what.name} map as a ${state.side === "L" ? "left" : "right"}-handed batter: `
-        + `${H.signed(doc.total[i], what.digits)} ${what.unit.toLowerCase()} per 100 pitches over ${thousands(n)} pitches`);
+      fig.setAttribute("aria-label", `${e.name}'s ${state.season} ${what ? `${what.name} map` : "heatmaps"} as a ${state.side === "L" ? "left" : "right"}-handed batter: `
+        + H.VALUES.filter((v) => !what || v === what).map((v) => `${v.name} ${H.signed(doc.total[H.VALUES.indexOf(v)], v.digits)} ${v.unit.toLowerCase()}`).join(", ")
+        + ` per 100 pitches, over ${thousands(n)} pitches`);
       setStatus("");
+      results.classList.toggle("wide", !what);
       results.hidden = false;
       png.disabled = false;
       drawnAt = Math.round(figure.clientWidth);
@@ -242,12 +247,12 @@
     if (!shown) throw new Error("no chart");
     const s = shown, c = document.createElement("canvas");
     sharedName = [normalize(s.name).replace(/ /g, "_"), s.season, `${s.side}HB`].join("_") + ".png";
-    await H.render(c, { ...s, charts: [s.all.slice(0, 2), s.all.slice(2)] }, H.SHEET, 2);
+    await H.render(c, { ...s, charts: sheet(s) }, H.SHEET, 2);
     return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("no image"))), "image/png"));
   }, () => sharedName);
 
   // ---- start ------------------------------------------------------------------------------------
-  const from = (h, d) => ({ season: h.season || d.season, player: h.player || d.player, side: h.side || null, value: h.value || d.value });
+  const from = (h, d) => ({ season: h.season || d.season, player: h.player || d.player, side: h.side || null, value: h.value || state.value });
   window.addEventListener("hashchange", () => {
     const h = index && readHash();
     if (h) go(from(h, state));

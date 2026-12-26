@@ -43,7 +43,7 @@ import hitter_charts as charts  # noqa: E402
 FORMAT, MIN_PITCHES = 2, 250
 VALUES = ["aggression", "decisions", "contact", "power"]
 CELLS = {"aggression": (10, 14), "decisions": (10, 14), "contact": (10, 14), "power": (8, 11)}
-DEFAULT = {"season": 2026, "player": 665742, "value": "decisions"}  # Juan Soto
+DEFAULT = {"season": 2026, "player": 665742}  # Juan Soto
 
 
 def splines(cells: int, points: int) -> np.ndarray:
