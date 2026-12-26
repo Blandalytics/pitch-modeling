@@ -37,9 +37,9 @@
 .how .plpd-prose p:last-child{margin-bottom:0}
 .how summary{display:flex; align-items:center; gap:10px; cursor:pointer; list-style:none; width:max-content}
 .how summary::-webkit-details-marker{display:none}
-.how summary::before{content:""; width:8px; height:8px; border-right:2px solid var(--brand-brand-cyan);
-  border-bottom:2px solid var(--brand-brand-cyan); transform:rotate(-45deg); transition:transform .15s}
-.how details[open] summary::before{transform:rotate(45deg)}
+.how summary::before{content:""; width:8px; height:12px; background:var(--brand-brand-cyan);
+  clip-path:polygon(0 12%, 22% 0, 100% 50%, 22% 100%, 0 88%, 58% 50%); transition:transform .15s}
+.how details[open] summary::before{transform:rotate(90deg)}
 .how summary:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:4px; border-radius:4px}
 .how details[open] summary{margin-bottom:10px}
 

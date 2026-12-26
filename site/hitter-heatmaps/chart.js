@@ -1,6 +1,8 @@
 // Drawing for Hitter Heatmaps: hitter_charts.py's single chart (Blandalytics/pitch-modeling) on a
-// canvas. The bands and Tanaka contours are Batted Ball Charts', the header Swing Profiles', and the
-// frame the PLV Hitter Heatmaps': the pitcher's view, 40 by 54 inches up from the ground.
+// canvas. The bands and Tanaka contours are Batted Ball Charts', the header's layout Swing Profiles',
+// and the frame the PLV Hitter Heatmaps': the pitcher's view, 40 by 54 inches up from the ground.
+// Everything around the maps is the Pitcher List Design System's: its tokens and type, the legend
+// and source above the maps, and no footer. The Python's charts keep their own.
 // Everything is laid out from the width the chart is shown at, and no text goes under 12 px, so a
 // phone gets a chart drawn for it rather than a small copy. All four values go two by two, as on the
 // Python's sheet, or one goes alone, as on its single chart.
@@ -15,17 +17,20 @@
   ];
 
   // ---- the scheme (batted-balls/chart.js) ------------------------------------------------------
-  const BACKGROUND = "#292C42", WHITE = "#FEFEFE", HEADER = "#00D4FF", SUBHEADER = "#8D96B3";
   const LEVELS = [-9, -7, -5, -3, -1, 1, 3, 5, 7, 9];
   const BANDS = ["#2369bd", "#4678bc", "#7896c1", "#a7b6ce", "#d4d8e2", "#faf5f4",
     "#eacfcd", "#d8a3a0", "#c67875", "#b34d4e", "#a9373b"];
   const STEPS = ["#2369bd", "#5b84bd", "#87a0c4", "#afbcd1", "#d9dce5", "#faf5f5",
     "#ecd3d2", "#dcacaa", "#cc8582", "#bc605e", "#a9373b"];
-  // the bar's end labels, lighter than that page's (#3b73bc, #af4647) to reach 4.5:1 on the ground
-  const LABEL_BLUE = "#6c9ddd", LABEL_RED = "#e07f7f";
   const LIGHT = [-Math.SQRT1_2, -Math.SQRT1_2];
   const TANAKA = { lit: 0.7, shade: 0.45, width: 1.4, base: 0.3 };
-  const FONT = '"DM Sans", "Segoe UI", "DejaVu Sans", sans-serif';
+  // ---- the design system's tokens, by name -------------------------------------------------------
+  const GROUND = ["#1f213a", "#3a3a58"];                                // gradient-chart-bg, corner to corner
+  const FRAME = "#385c911a", OUTLINE = "#ffffff21";                     // chart-process-plus-frame-border, overlay-white-13
+  const NAME = "#73efff", HEADING = "#ffc277", BODY = "#ebeae7";        // brand-cyan-header, brand-amber, body-text
+  const LOW = "#98b3de", HIGH = "#f08a8a";                              // blue-200, red-300
+  const FONT = '"DM Sans", "Segoe UI", "DejaVu Sans", sans-serif';      // display: headings and labels
+  const DATA = '"Work Sans", "Segoe UI", "DejaVu Sans", sans-serif';    // text: data and meta lines
   const MIN_TEXT = 12, SHEET = 1132;  // px
 
   // ---- the frame, in inches --------------------------------------------------------------------
@@ -87,7 +92,7 @@
   async function ensureFonts() {
     if (!document.fonts) return;
     try {
-      await Promise.all([400, 500, 700].map((w) => document.fonts.load(`${w} 40px ${FONT}`)));
+      await Promise.all([`400 40px ${FONT}`, `700 40px ${FONT}`, `400 40px ${DATA}`].map((f) => document.fonts.load(f)));
     } catch { /* the fallback face draws instead */ }
   }
 
@@ -97,21 +102,21 @@
   function layout(w, cols, rows) {
     const h = w / 1048, k = cols > 1 ? w / SHEET : h, at = (px, least = MIN_TEXT) => Math.max(least, px * k);
     const side = Math.max(14, 44 * k), across = 44 * k, per = (w - 2 * side - (cols - 1) * across) / cols / (2 * HALF);
-    const f = { name: Math.max(18, 40 * h), line: Math.max(MIN_TEXT, 25.5 * h), title: at(38.9, 17), total: at(25), ends: at(30.6), mid: at(23.6), source: at(19.4) };
+    const f = { name: Math.max(18, 40 * h), line: Math.max(MIN_TEXT, 25.5 * h), title: at(38.9, 17), total: at(25), ends: at(22), mid: at(18), source: at(20) };
     const y = {};
     y.name = 0.25 * w / 8 + 0.762 * f.name;
     y.line = y.name + Math.max(38 * h, 1.5 * f.line);
-    y.title = y.line + Math.max(97 * k, 2.1 * f.title);
+    const bar = Math.max(50 * k, 2.4 * f.ends), end = 3.8 * f.ends, pill = 7.6 * f.source;
+    y.bar = y.line + Math.max(44 * k, 18);
+    // the legend's steps: to the right of the source, with its two ends named
+    const cell = Math.min(46 * k, (w - 2 * side - pill - 2 * end - 12) / STEPS.length), inside = cell >= 2.3 * f.mid;
+    y.title = y.bar + bar + (inside ? 0 : 1.2 * f.mid) + Math.max(72 * k, 1.9 * f.title);
     y.total = y.title + Math.max(37 * k, 1.55 * f.total);
     y.top = y.total + Math.max(17 * k, 0.85 * f.total);
     // from one row of maps to the next: room for the titles between
     const down = TALL * per + Math.max(118 * k, y.top - y.title + 1.5 * f.title);
     y.bottom = y.top + (rows - 1) * down + TALL * per;
-    y.bar = y.bottom + Math.max(34 * k, 16);
-    const bar = Math.max(80 * k, 2.5 * f.ends), gutter = Math.max(120 * k, 4 * f.ends);
-    const cell = (w - 2 * side - 2 * gutter) / STEPS.length;
-    y.source = y.bar + bar + Math.max(32 * k, 1.6 * f.source);
-    return { w, k, side, per, f, y, across: 2 * HALF * per + across, down, bar, gutter, cell, height: Math.ceil(y.source + Math.max(30 * k, 14)) };
+    return { w, k, side, per, f, y, across: 2 * HALF * per + across, down, bar, end, pill, cell, inside, height: Math.ceil(y.bottom + side) };
   }
 
   // view: {name, season, side: "L"|"R", zone: [bottom, top], charts: rows of {value: a VALUES key,
@@ -121,38 +126,47 @@
     canvas.width = Math.round(w * scale); canvas.height = Math.round(L.height * scale);
     const ctx = canvas.getContext("2d");
     ctx.scale(scale, scale);
-    ctx.fillStyle = BACKGROUND;
+    // 135deg, as CSS draws it: the line runs through the middle, and its ends reach the corners
+    const reach = (w + L.height) / 4, ground = ctx.createLinearGradient(w / 2 - reach, L.height / 2 - reach, w / 2 + reach, L.height / 2 + reach);
+    GROUND.forEach((c, i) => ground.addColorStop(i, c));
+    ctx.fillStyle = ground;
     ctx.fillRect(0, 0, w, L.height);
+    ctx.strokeStyle = FRAME; ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, w - 1, L.height - 1);
 
-    const text = (s, x, base, size, { weight = 400, colour = WHITE, ha = "center", fit = 0 } = {}) => {
-      ctx.font = `${weight} ${size}px ${FONT}`;
+    const text = (s, x, base, size, { weight = 400, colour = BODY, ha = "center", fit = 0, face = FONT } = {}) => {
+      ctx.font = `${weight} ${size}px ${face}`;
       const wide = ctx.measureText(s).width;
-      if (fit && wide > fit) ctx.font = `${weight} ${Math.max(MIN_TEXT, size * fit / wide)}px ${FONT}`;
+      if (fit && wide > fit) ctx.font = `${weight} ${Math.max(MIN_TEXT, size * fit / wide)}px ${face}`;
       ctx.fillStyle = colour; ctx.textAlign = ha; ctx.textBaseline = "alphabetic";
       ctx.fillText(s, x, base);
     };
 
     // the header
     const mark = 0.25 * w, room = w - 2 * side - mark - 12;
-    text(view.name, side, y.name, f.name, { weight: 700, colour: HEADER, ha: "left", fit: room });
-    text(`${view.season} Hitter Process Map, as ${view.side}HB`, side, y.line, f.line, { colour: SUBHEADER, ha: "left", fit: room });
+    text(view.name, side, y.name, f.name, { weight: 700, colour: NAME, ha: "left", fit: room });
+    text(`${view.season} Hitter Process Map, as ${view.side}HB`, side, y.line, f.line, { face: DATA, ha: "left", fit: room });
     if (wordmark) ctx.drawImage(wordmark, w - side - mark, 0.3 * w / 8, mark, mark * wordmark.height / wordmark.width);
     view.charts.forEach((row, r) => row.forEach((c, i) => panel(ctx, text, view, c, L, side + i * L.across, r * L.down)));
 
-    // the bar, its ends named, over the source
-    const start = side + L.gutter, middle = y.bar + L.bar / 2, right = w - side;
+    // the source, then the legend: its steps between their two ends, on the right
+    const middle = y.bar + L.bar / 2, right = w - side, start = right - L.end - STEPS.length * L.cell;
+    ctx.strokeStyle = OUTLINE; ctx.lineWidth = Math.max(1, 1.5 * L.k);
+    ctx.beginPath();
+    ctx.roundRect(side, middle - 0.95 * f.source, L.pill, 1.9 * f.source, 0.4 * f.source);
+    ctx.stroke();
+    text("MLB Statcast", side + L.pill / 2, middle + 0.34 * f.source, f.source, { face: DATA });
     STEPS.forEach((c, i) => {
       ctx.fillStyle = c;
       ctx.fillRect(start + i * L.cell, y.bar, L.cell + (i < STEPS.length - 1 ? 0.5 : 0), L.bar);
     });
     const lines = (rows, x, size, colour) => rows.forEach((s, i) =>
       text(s, x, middle + 0.35 * size + (i - (rows.length - 1) / 2) * 1.08 * size, size, { weight: 700, colour }));
-    lines(["Less/", "Fewer"], side + L.gutter / 2, f.ends, LABEL_BLUE);
-    lines(["More"], right - L.gutter / 2, f.ends, LABEL_RED);
-    ctx.font = `700 ${f.mid}px ${FONT}`;
-    if (ctx.measureText("MLB").width < L.cell - 4) lines(["MLB", "Avg"], w / 2, f.mid, "black");
-    else text("MLB Avg", w / 2, y.source, f.mid, { weight: 700 });   // no room in its step: under it
-    text("Data: MLB Statcast", right, y.source, f.source, { colour: SUBHEADER, ha: "right" });
+    lines(["Less/", "Fewer"], start - L.end / 2, f.ends, LOW);
+    lines(["More"], right - L.end / 2, f.ends, HIGH);
+    const centre = start + STEPS.length * L.cell / 2;
+    if (L.inside) lines(["MLB", "Avg"], centre, f.mid, "black");
+    else text("MLB Avg", centre, y.bar + L.bar + 1.2 * f.mid, f.mid, { weight: 700 });   // no room in its step: under it
     return L;
   }
 
@@ -160,8 +174,9 @@
   function panel(ctx, text, view, chart, L, left, down) {
     const { per, f, y } = L, top0 = y.top + down, middle = left + HALF * per, cols = view.charts[0].length;
     const what = VALUES.find((v) => v.key === chart.value);
-    text(what.name, middle, y.title + down, f.title, { weight: 500 });
-    text(`${signed(chart.total, what.digits)} ${what.unit} per 100 Pitches`, middle, y.total + down, f.total, { colour: SUBHEADER });
+    text(what.name, middle, y.title + down, f.title, { weight: 700, colour: HEADING });
+    const total = `${signed(chart.total, what.digits)} ${what.unit}`;
+    text(`${total} ${cols > 1 && L.w < 420 ? "/" : "per"} 100 Pitches`, middle, y.total + down, f.total, { face: DATA });
 
     // the map: the pitcher's view, so the catcher's right is on the left
     const px = (inches) => left + (HALF - inches) * per, py = (inches) => top0 + (TALL - inches) * per;
