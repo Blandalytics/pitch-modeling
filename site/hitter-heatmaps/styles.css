@@ -1,0 +1,58 @@
+/* hitter-heatmaps page layout on top of PLPD (shared/plpd.css), after swing-locations */
+[hidden]{display:none !important}
+*{box-sizing:border-box}
+.page{max-width:1080px; margin:0 auto; padding:32px var(--layout-page-content-gutter) 64px; display:flex; flex-direction:column; gap:var(--space-600)}
+.controls{display:flex; flex-direction:column; gap:var(--space-400)}
+.row{display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-400)}
+.fields .grow{flex:1 1 280px}
+.fields .plpd-autocomplete{width:100%}
+#season{min-width:110px; font-variant-numeric:tabular-nums}
+.views-row{align-items:flex-start; gap:var(--space-400) var(--space-800)}
+/* plpd's resting chip label is under 4.5:1 here */
+.controls .plpd-chip[aria-pressed=false]{color:var(--navy-300)}
+.controls .plpd-chip[aria-pressed=false]:hover{color:var(--brand-brand-cyan)}
+.suggest-list{--rows:10; max-height:calc(var(--rows) * 34px + 14px); overflow-y:auto; overscroll-behavior:contain;
+  scrollbar-width:thin; scrollbar-color:var(--navy-500) transparent}
+.suggest-list li span{white-space:nowrap}
+.suggest-list li small{min-width:0; overflow:hidden; text-overflow:ellipsis}
+
+.results{display:grid; grid-template-columns:minmax(0, 580px) minmax(0, 1fr); gap:var(--space-600); align-items:start}
+/* all four maps together get more room than one */
+.results.wide{grid-template-columns:minmax(0, 720px) minmax(0, 1fr)}
+.results.wide .figure{max-width:720px}
+.results.wide .vals{grid-template-columns:minmax(0, 1fr)}
+.figure{margin:0; width:100%; max-width:580px; justify-self:center; border-radius:var(--radius-xl); overflow:hidden; background:#292C42;
+  box-shadow:var(--shadow-pl-data-table-wrap-shadow)}
+.figure canvas{display:block; width:100%; height:auto}
+.side{display:flex; flex-direction:column; gap:var(--space-400); min-width:0}
+.vals{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px}
+.val{display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:var(--radius-md); background:var(--surfaces-surface-2); border:1px solid var(--surface-border-card); min-width:0}
+.val.on{border-color:rgba(85,232,255,.7)}
+.val span{font-family:var(--font-display); font-size:13px; color:var(--text-text-meta)}
+.val b{font-family:var(--font-display); font-size:20px; font-weight:700; color:var(--base-white); font-variant-numeric:tabular-nums}
+.val i{font-style:normal; font-size:12px; color:var(--text-text-nav)}
+.small{font-size:13px; color:var(--text-text-nav)}
+
+.how .plpd-prose p{margin:0 0 10px}
+.how .plpd-prose p:last-child{margin-bottom:0}
+.how summary{display:flex; align-items:center; gap:10px; cursor:pointer; list-style:none; width:max-content}
+.how summary::-webkit-details-marker{display:none}
+.how summary::before{content:""; width:8px; height:12px; background:var(--brand-brand-cyan);
+  clip-path:polygon(0 12%, 22% 0, 100% 50%, 22% 100%, 0 88%, 58% 50%); transition:transform .15s}
+.how details[open] summary::before{transform:rotate(90deg)}
+.how summary:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:4px; border-radius:4px}
+.how details[open] summary{margin-bottom:10px}
+
+@media (max-width:860px){.results,.results.wide{grid-template-columns:minmax(0, 1fr)} .results.wide .vals{grid-template-columns:repeat(2, minmax(0, 1fr))} .side{max-width:720px; width:100%; justify-self:center}}
+@media (max-width:600px){
+  .page{padding:20px 16px 48px; gap:var(--space-400)}
+  .row{gap:12px}
+  .fields .plpd-filter-field{flex:1 1 40%}
+  .fields .grow{flex-basis:100%; order:-1}
+  #season{width:100%}
+  #png{flex:1 1 40%}
+  .controls .plpd-chips{gap:8px}
+}
+@media (pointer:coarse){.controls .plpd-chip,.controls .plpd-btn,.controls select,.controls input{min-height:44px}}
+h1,h2{text-wrap:balance}
+p{text-wrap:pretty}

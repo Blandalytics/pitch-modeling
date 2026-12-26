@@ -2,5 +2,7 @@ numpy
 pandas
 pyarrow
 lightgbm
+scipy
+matplotlib
 # optional: compiled scoring kernel (about 10x faster on a full season)
 numba

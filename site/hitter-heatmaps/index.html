@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Hitter Heatmaps: where an MLB hitter adds value around the strike zone with their aggression, decisions, contact and power, against what the pitches they saw would expect.">
+<title>Hitter Heatmaps</title>
+<link rel="icon" href="https://res.cloudinary.com/dduabusaf/image/upload/v1772839606/teal_letter_logo_owufaj.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,900&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shared/plpd.css?v=3">
+<link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body class="plpd">
+<main class="page">
+  <header class="plpd-page-header">
+    <h1 class="plpd-page-header__title">Hitter Heatmaps</h1>
+    <p class="plpd-page-header__meta">Where a hitter adds value around the strike zone</p>
+  </header>
+
+  <section class="plpd-pane controls" aria-label="Chart options">
+    <div class="row fields">
+      <div class="plpd-filter-field">
+        <label class="plpd-filter-field__label" for="season">Season</label>
+        <select id="season" class="plpd-filter-dropdown" disabled></select>
+      </div>
+      <div class="plpd-filter-field grow">
+        <label class="plpd-filter-field__label" for="playerQ">Hitter</label>
+        <div class="plpd-autocomplete">
+          <input id="playerQ" class="plpd-autocomplete__input" type="text" placeholder="Name or MLBAM ID"
+            autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false"
+            aria-controls="playerList" disabled>
+          <ul id="playerList" class="plpd-autocomplete__menu suggest-list" role="listbox" hidden></ul>
+        </div>
+      </div>
+      <button class="plpd-btn" id="png" type="button" disabled>Share image ▾</button>
+    </div>
+    <div class="row views-row">
+      <div class="plpd-filter-field">
+        <span class="plpd-filter-field__label" id="valueLabel">Value</span>
+        <div class="plpd-chips" role="group" aria-labelledby="valueLabel" id="value"></div>
+      </div>
+      <div class="plpd-filter-field" id="batsField" hidden>
+        <span class="plpd-filter-field__label" id="batsLabel">Bats</span>
+        <div class="plpd-chips" role="group" aria-labelledby="batsLabel" id="bats"></div>
+      </div>
+    </div>
+    <p class="plpd-status" id="status" aria-live="polite">Loading hitters…</p>
+  </section>
+
+  <section class="results" id="results" hidden>
+    <figure class="figure" id="figure"><canvas id="fig" role="img" aria-label="Hitter heatmap"></canvas></figure>
+    <div class="side">
+      <div class="plpd-mini">
+        <h2 class="plpd-mini__title" id="aboutTitle"></h2>
+        <p class="plpd-mini__desc" id="aboutText"></p>
+      </div>
+      <div class="vals" id="vals"></div>
+      <p class="plpd-pane__desc small" id="sample"></p>
+    </div>
+  </section>
+
+  <section class="plpd-pane how">
+    <details>
+    <summary><h2 class="plpd-pane__title">How It Works</h2></summary>
+    <div class="plpd-prose">
+      <p><b>The comparison.</b> Pitch-level models give each pitch the chance of every outcome (ball, called strike, whiff, foul and each kind of ball in play) from its location, movement, velocity and count. Each outcome is worth its average change in runs in that count. The models don't know who is batting, so every value is the hitter against what MLB hitters would be expected to do with the same pitches, and 0 is MLB average.</p>
+      <p><b>Aggression</b> is how often the hitter swings, less how often the pitch is expected to be swung at.</p>
+      <p><b>Decisions</b> is the expected value of the choice made, to swing or to take, less the expected value of the pitch.</p>
+      <p><b>Contact</b> is the value of what the swing did (whiff, foul or ball in play), less the expected value of a swing at that pitch. Every ball in play counts here at its expected value.</p>
+      <p><b>Power</b> is the value of the batted ball, from its exit velocity, launch angle and spray angle, less the expected value of a ball in play on that pitch.</p>
+      <p><b>The map</b> spreads each pitch's value around where it crossed the plate and adds them up, per 100 pitches the hitter saw. Color needs both a difference from MLB average and enough pitches there to make it, so a pale spot can mean an average hitter or a place few pitches go. It is not a rate for each pitch. The figure above the map is the whole of it: the total per 100 pitches seen. Each value has one color scale, shared by every hitter and season.</p>
+      <p><b>Share image</b> copies or downloads all four maps together, whichever is open on the page.</p>
+      <p><b>The view</b> is the pitcher's, from the ground up. The box is the width of the plate, split in thirds, and its top and bottom are drawn 1.5 inches inside the hitter's own strike zone, so a pitch just outside the box can still be a strike.</p>
+      <p><b>Who is here.</b> Hitters with at least 250 pitches seen from one side of the plate in a season. A switch hitter has a map for each side with that many. Smaller samples make noisier maps, so read the small shapes on them lightly.</p>
+      <p><b>Limits.</b> The pitch models were trained on 2023 to 2026, the seasons shown. Pitches that ended in an error, interference, a hit by pitch or a bunt are left out.</p>
+      <p>Data: MLB Statcast, regular season.</p>
+    </div>
+    </details>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/d3-array@3.2.4/dist/d3-array.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-contour@4.0.2/dist/d3-contour.min.js"></script>
+<script src="/shared/share-image.js?v=2"></script>
+<script src="chart.js?v=6"></script>
+<script src="app.js?v=2"></script>
+</body>
+</html>

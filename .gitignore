@@ -5,3 +5,4 @@ __pycache__/
 *.csv
 !constants/*.csv
 .ruff_cache/
+charts/
