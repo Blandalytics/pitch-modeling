@@ -76,7 +76,7 @@
   // ---- drawing ----------------------------------------------------------------------------------
   function drawShown() {
     const w = Math.round(figure.clientWidth);
-    if (shown && w) return H.render(fig, shown, w, Math.max(1, window.devicePixelRatio || 1));
+    if (shown && w) return H.render(fig, { ...shown, charts: [[shown.all[shown.i]]] }, w, Math.max(1, window.devicePixelRatio || 1));
     return null;
   }
   let drawnAt = 0;
@@ -120,7 +120,8 @@
       $("batsField").hidden = sides.length < 2;
       chips(batsBox, "side", [["L", "Left"], ["R", "Right"]].filter(([s]) => sides.includes(s)), state.side);
       const i = H.VALUES.findIndex((v) => v.key === state.value), what = H.VALUES[i];
-      shown = { name: e.name, season: state.season, side: state.side, value: state.value, zone: doc.zone, total: doc.total[i], map: doc.maps[i] };
+      shown = { name: e.name, season: state.season, side: state.side, zone: doc.zone,
+        all: H.VALUES.map((v, k) => ({ value: v.key, total: doc.total[k], map: doc.maps[k] })), i };
       $("aboutTitle").textContent = what.name;
       $("aboutText").textContent = ABOUT[what.key];
       $("vals").innerHTML = H.VALUES.map((v, k) => `<div class="val${k === i ? " on" : ""}"><span>${v.name}</span>`
@@ -235,13 +236,13 @@
     if (li && +li.dataset.index !== active) setActive(+li.dataset.index);
   });
 
-  // ---- Share image: the chart at the Python's size, 2096 px wide --------------------------------
+  // ---- Share image: all four maps on one sheet, the Python's, 2264 px wide -----------------------
   let sharedName = "Hitter_Heatmap.png";
   ShareImage.image(png, async () => {
     if (!shown) throw new Error("no chart");
     const s = shown, c = document.createElement("canvas");
-    sharedName = [normalize(s.name).replace(/ /g, "_"), s.season, `${s.side}HB`, s.value].join("_") + ".png";
-    await H.render(c, s, H.WIDTH, 2);
+    sharedName = [normalize(s.name).replace(/ /g, "_"), s.season, `${s.side}HB`].join("_") + ".png";
+    await H.render(c, { ...s, charts: [s.all.slice(0, 2), s.all.slice(2)] }, H.SHEET, 2);
     return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("no image"))), "image/png"));
   }, () => sharedName);
 

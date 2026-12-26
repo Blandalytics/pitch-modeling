@@ -2,7 +2,8 @@
 // canvas. The bands and Tanaka contours are Batted Ball Charts', the header Swing Profiles', and the
 // frame the PLV Hitter Heatmaps': the pitcher's view, 40 by 54 inches up from the ground.
 // Everything is laid out from the width the chart is shown at, and no text goes under 12 px, so a
-// phone gets a chart drawn for it rather than a small copy. At 1048 px it is the Python's image.
+// phone gets a chart drawn for it rather than a small copy. At 1048 px it is the Python's image. The
+// shared image is its sheet: all four values, two by two.
 (() => {
   "use strict";
 
@@ -25,7 +26,7 @@
   const LIGHT = [-Math.SQRT1_2, -Math.SQRT1_2];
   const TANAKA = { lit: 0.7, shade: 0.45, width: 1.4, base: 0.3 };
   const FONT = '"DM Sans", "Segoe UI", "DejaVu Sans", sans-serif';
-  const MIN_TEXT = 12;
+  const MIN_TEXT = 12, SHEET = 1132;  // px
 
   // ---- the frame, in inches --------------------------------------------------------------------
   const HALF = 20, TALL = 54, ZONE = 8.5, INSET = 1.5, STANDS = 17.1;
@@ -90,35 +91,37 @@
     } catch { /* the fallback face draws instead */ }
   }
 
-  // Where everything goes for a chart `w` px wide. Sizes are the Python's at 1048 px, scaled, with
-  // floors that keep them readable; the heights follow the text.
-  function layout(w) {
-    const k = w / 1048, at = (px, least = MIN_TEXT) => Math.max(least, px * k);
-    const side = Math.max(14, 44 * k), per = (w - 2 * side) / (2 * HALF);
-    const f = { name: at(40, 18), line: at(25.5), title: at(38.9, 17), total: at(25), ends: at(30.6), mid: at(23.6), source: at(19.4) };
+  // Where everything goes for `cols` by `rows` maps, `w` px wide. Sizes are the Python's, scaled from
+  // its single chart's 1048 px (its sheet is drawn at one size, SHEET), with floors that keep them
+  // readable; the heights follow the text. The header scales with the width on both.
+  function layout(w, cols, rows) {
+    const h = w / 1048, k = cols > 1 ? w / SHEET : h, at = (px, least = MIN_TEXT) => Math.max(least, px * k);
+    const side = Math.max(14, 44 * k), across = 44 * k, per = (w - 2 * side - (cols - 1) * across) / cols / (2 * HALF);
+    const f = { name: Math.max(18, 40 * h), line: Math.max(MIN_TEXT, 25.5 * h), title: at(38.9, 17), total: at(25), ends: at(30.6), mid: at(23.6), source: at(19.4) };
     const y = {};
     y.name = 0.25 * w / 8 + 0.762 * f.name;
-    y.line = y.name + Math.max(38 * k, 1.5 * f.line);
+    y.line = y.name + Math.max(38 * h, 1.5 * f.line);
     y.title = y.line + Math.max(97 * k, 2.1 * f.title);
     y.total = y.title + Math.max(37 * k, 1.55 * f.total);
     y.top = y.total + Math.max(17 * k, 0.85 * f.total);
-    y.bottom = y.top + TALL * per;
+    const down = TALL * per + 118 * k;  // from one row of maps to the next
+    y.bottom = y.top + (rows - 1) * down + TALL * per;
     y.bar = y.bottom + Math.max(34 * k, 16);
     const bar = Math.max(80 * k, 2.5 * f.ends), gutter = Math.max(120 * k, 4 * f.ends);
     const cell = (w - 2 * side - 2 * gutter) / STEPS.length;
     y.source = y.bar + bar + Math.max(32 * k, 1.6 * f.source);
-    return { w, k, side, per, f, y, bar, gutter, cell, height: Math.ceil(y.source + Math.max(30 * k, 14)) };
+    return { w, k, side, per, f, y, across: 2 * HALF * per + across, down, bar, gutter, cell, height: Math.ceil(y.source + Math.max(30 * k, 14)) };
   }
 
-  // view: {name, season, side: "L"|"R", value: a VALUES key, zone: [bottom, top], total, map: one of parse()'s}
+  // view: {name, season, side: "L"|"R", zone: [bottom, top], charts: rows of {value: a VALUES key,
+  // total, map: one of parse()'s}}
   function draw(canvas, view, w, scale, wordmark) {
-    const L = layout(w), { side, per, f, y } = L;
+    const L = layout(w, view.charts[0].length, view.charts.length), { side, f, y } = L;
     canvas.width = Math.round(w * scale); canvas.height = Math.round(L.height * scale);
     const ctx = canvas.getContext("2d");
     ctx.scale(scale, scale);
     ctx.fillStyle = BACKGROUND;
     ctx.fillRect(0, 0, w, L.height);
-    const what = VALUES.find((v) => v.key === view.value);
 
     const text = (s, x, base, size, { weight = 400, colour = WHITE, ha = "center", fit = 0 } = {}) => {
       ctx.font = `${weight} ${size}px ${FONT}`;
@@ -133,20 +136,43 @@
     text(view.name, side, y.name, f.name, { weight: 700, colour: HEADER, ha: "left", fit: room });
     text(`${view.season} Hitter Process Map, as ${view.side}HB`, side, y.line, f.line, { colour: SUBHEADER, ha: "left", fit: room });
     if (wordmark) ctx.drawImage(wordmark, w - side - mark, 0.3 * w / 8, mark, mark * wordmark.height / wordmark.width);
-    text(what.name, w / 2, y.title, f.title, { weight: 500 });
-    text(`${signed(view.total, what.digits)} ${what.unit} per 100 Pitches`, w / 2, y.total, f.total, { colour: SUBHEADER });
+    view.charts.forEach((row, r) => row.forEach((c, i) => panel(ctx, text, view, c, L, side + i * L.across, r * L.down)));
+
+    // the bar, its ends named, over the source
+    const start = side + L.gutter, middle = y.bar + L.bar / 2, right = w - side;
+    STEPS.forEach((c, i) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(start + i * L.cell, y.bar, L.cell + (i < STEPS.length - 1 ? 0.5 : 0), L.bar);
+    });
+    const lines = (rows, x, size, colour) => rows.forEach((s, i) =>
+      text(s, x, middle + 0.35 * size + (i - (rows.length - 1) / 2) * 1.08 * size, size, { weight: 700, colour }));
+    lines(["Less/", "Fewer"], side + L.gutter / 2, f.ends, LABEL_BLUE);
+    lines(["More"], right - L.gutter / 2, f.ends, LABEL_RED);
+    ctx.font = `700 ${f.mid}px ${FONT}`;
+    if (ctx.measureText("MLB").width < L.cell - 4) lines(["MLB", "Avg"], w / 2, f.mid, "black");
+    else text("MLB Avg", w / 2, y.source, f.mid, { weight: 700 });   // no room in its step: under it
+    text("Data: MLB Statcast", right, y.source, f.source, { colour: SUBHEADER, ha: "right" });
+    return L;
+  }
+
+  // one map under its title, its left edge at `left`, `down` px below the first row
+  function panel(ctx, text, view, chart, L, left, down) {
+    const { per, f, y } = L, top0 = y.top + down, middle = left + HALF * per, cols = view.charts[0].length;
+    const what = VALUES.find((v) => v.key === chart.value);
+    text(what.name, middle, y.title + down, f.title, { weight: 500 });
+    text(`${signed(chart.total, what.digits)} ${what.unit} per 100 Pitches`, middle, y.total + down, f.total, { colour: SUBHEADER });
 
     // the map: the pitcher's view, so the catcher's right is on the left
-    const px = (inches) => side + (HALF - inches) * per, py = (inches) => y.top + (TALL - inches) * per;
-    const values = field(view.map);
+    const px = (inches) => left + (HALF - inches) * per, py = (inches) => top0 + (TALL - inches) * per;
+    const values = field(chart.map);
     // d3 puts sample i at coordinate i + 0.5
     const cx = (c) => px(-HALF + (c - 0.5) * 2 * HALF / (NX - 1)), cy = (c) => py((c - 0.5) * TALL / (NZ - 1));
     ctx.save();
     ctx.beginPath();
-    ctx.rect(side, y.top, 2 * HALF * per, TALL * per);
+    ctx.rect(left, top0, 2 * HALF * per, TALL * per);
     ctx.clip();
     ctx.fillStyle = BANDS[0];
-    ctx.fillRect(side, y.top, 2 * HALF * per, TALL * per);
+    ctx.fillRect(left, top0, 2 * HALF * per, TALL * per);
     const rings = d3.contours().size([NX, NZ]).thresholds(LEVELS)(values);
     rings.forEach((multi, i) => {
       ctx.fillStyle = BANDS[i + 1];
@@ -157,7 +183,7 @@
       }
       ctx.fill("evenodd");
     });
-    tanaka(ctx, rings, values, cx, cy, Math.max(0.6, L.k));
+    tanaka(ctx, rings, values, cx, cy, cols > 1 ? 1.5 * L.k : Math.max(0.6, L.k));
 
     // the zone in thirds, the plate, and the side the hitter stands on
     const [bot, top] = [view.zone[0] + INSET, view.zone[1] - INSET];
@@ -189,22 +215,6 @@
     text("Stands Here", 0, 0.34 * size, size, { colour: "black" });
     ctx.restore();
     ctx.restore();
-
-    // the bar, its ends named, over the source
-    const start = side + L.gutter, middle = y.bar + L.bar / 2, right = w - side;
-    STEPS.forEach((c, i) => {
-      ctx.fillStyle = c;
-      ctx.fillRect(start + i * L.cell, y.bar, L.cell + (i < STEPS.length - 1 ? 0.5 : 0), L.bar);
-    });
-    const lines = (rows, x, size, colour) => rows.forEach((s, i) =>
-      text(s, x, middle + 0.35 * size + (i - (rows.length - 1) / 2) * 1.08 * size, size, { weight: 700, colour }));
-    lines(["Less/", "Fewer"], side + L.gutter / 2, f.ends, LABEL_BLUE);
-    lines(["More"], right - L.gutter / 2, f.ends, LABEL_RED);
-    ctx.font = `700 ${f.mid}px ${FONT}`;
-    if (ctx.measureText("MLB").width < L.cell - 4) lines(["MLB", "Avg"], w / 2, f.mid, "black");
-    else text("MLB Avg", w / 2, y.source, f.mid, { weight: 700 });   // no room in its step: under it
-    text("Data: MLB Statcast", right, y.source, f.source, { colour: SUBHEADER, ha: "right" });
-    return L;
   }
 
   // the illuminated edges: each is stroked white where its downhill side faces the light and black
@@ -245,5 +255,5 @@
     return draw(canvas, view, w, scale, wordmark);
   }
 
-  window.HitterHeatmaps = { VALUES, parse, field, signed, render, WIDTH: 1048, NX, NZ };
+  window.HitterHeatmaps = { VALUES, parse, field, signed, render, SHEET, NX, NZ };
 })();
