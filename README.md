@@ -232,6 +232,7 @@ batted-ball results) are valued with linear weights.
 | `constants/plus_scale_constants.json` | plus-scale constants: pitcher season / season × pitch type / game / game × pitch type (2020–26) |
 | `hitter_response.py` | hitter response values per pitch and per hitter |
 | `hitter_charts.py`, `assets/` | the contour maps, with the page's font (DM Sans, OFL) and wordmark |
+| `site/hitter-heatmaps/` | the blandalytics.com/hitter-heatmaps/ page, and `build.py`, which makes its data from `hitter_response.py`'s output (the data itself is not kept here) |
 | `xwoba_ev.py`, `models/xwoba_ev.npz` | xwOBA from exit velocity, launch angle and spray angle |
 | `abs_2026.py`, `constants/abs_2026.json` | the 2026 ABS adjustment: reference zones and recalibrated stages |
 

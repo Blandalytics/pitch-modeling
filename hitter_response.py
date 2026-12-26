@@ -267,6 +267,8 @@ def main() -> None:
     ap.add_argument("--tune", action="store_true", help="score the smoothing choices and stop")
     a = ap.parse_args()
     raw = pd.read_parquet(a.data) if a.data.endswith(".parquet") else pd.read_csv(a.data)
+    if "game_type" in raw:  # the site's season files carry the postseason too
+        raw = raw[raw["game_type"] == "R"].reset_index(drop=True)
     df = build(raw, a.count, not a.no_abs)
     if a.tune:
         for column in SMOOTH:
