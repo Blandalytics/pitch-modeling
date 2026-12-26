@@ -11,7 +11,8 @@ four values, and --single draws each on its own.
 
 Each map is a hitter's values spread with a Gaussian kernel and summed, over the pitches they saw,
 so it shows where the value came from: colour needs both a difference and the pitches to make it
-on, and the map adds up to the hitter's total, given under its title per 100 pitches. Values are
+on, and the map adds up to the hitter's total per 100 pitches. The line under a title is per 100
+pitches for Aggression and Decisions, swings for Contact and batted balls for Power. Values are
 already against what the models expect of the league, whose own map is flat, so 0 is MLB average.
 
 Every hitter shares one colour scale per value (SCALE), so charts compare.
@@ -58,6 +59,7 @@ WIDTH = {"aggression": 0.35, "decisions": 0.35, "contact": 0.35, "power": 0.5}
 SCALE = {"aggression": 5.9, "decisions": 73.5, "contact": 54.0, "power": 40.5}
 TITLE = {"aggression": "Aggression", "decisions": "Decisions", "contact": "Contact",
          "power": "Power"}  # fmt: skip
+PER = {"aggression": "Pitches", "decisions": "Pitches", "contact": "Swings", "power": "BBE"}
 SHEET = [["aggression", "decisions"], ["contact", "power"]]
 
 # ---- the heatmaps' frame, in inches ---------------------------------------------------------
@@ -91,8 +93,8 @@ def value_map(g: pd.DataFrame, component: str, width: float | None = None):
 
 
 def total(g: pd.DataFrame, component: str) -> str:
-    """The hitter's total, as the line under a map's title."""
-    return f"{fmt(component, 100 * g[component].sum() / len(g))} {unit(component)} per 100 Pitches"
+    """The hitter's average per 100 of what the value is measured on, as the line under a map's title."""
+    return f"{fmt(component, 100 * g[component].mean())} {unit(component)} per 100 {PER[component]}"
 
 
 # ---- drawing, in the page's layout pixels ---------------------------------------------------
@@ -225,8 +227,7 @@ def draw(g: pd.DataFrame, rows: list[list[str]], path: Path, per: float, switch=
     hand = f" ({g['stand'].iloc[0]}HH)" if switch else ""  # a switch hitter is charted a side at a time
     cv.text(f"{g['batter_name'].iloc[-1]}'s {int(g['season'].iloc[0])}{hand}", width / 2, 26, 17, 700,
             HEADER, va="top")  # fmt: skip
-    maps = "Maps" if len(rows) > 1 else "Map"
-    cv.text(f"Hitter Response {maps}, {len(g):,} Pitches", width / 2, 90, 14, va="top")
+    cv.text("Hitter Process Map", width / 2, 90, 14, va="top")
     for r, row in enumerate(rows):
         for c, component in enumerate(row):
             x, y = side + c * (wide + gap_x), top + r * (tall + gap_y)
