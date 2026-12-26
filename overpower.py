@@ -2,7 +2,7 @@
 
     Overpower = 100 x (whiffs + 1/2 called strikes + 1/3 fouls - hard contact) / pitches
 
-Balls and all other balls in play score 0. League average is about 23.7 (2023-26).
+Balls and all other balls in play score 0. League average is 23.8 (2023-26; 23.7 in 2026).
 
     python overpower.py savant.csv [more files] --season 2026 --min 500 --out board.csv
     python overpower.py savant.csv --by pitch_type --min 200
