@@ -190,6 +190,46 @@ regular just reaches the outer band. `--single` draws each value on its own imag
 picks a switch hitter's side. The zone drawn is the plate's 17 inches wide, as on the pitcher cards,
 with its top and bottom 1.5 inches inside the hitter's own zone (in 2026, the ABS zone).
 
+## Entropy
+
+How concentrated a pitcher's Location and Pitching (PLV) value is, and the values adjusted for it:
+the pitching version of Marc Lamberts'
+[entropy-adjusted xG](https://marclamberts.medium.com/introducing-entropy-adjusted-expected-goals-xg-adj-bea333c1e5ad).
+
+```bash
+python pitch_entropy.py statfast_2026.parquet --out entropy_2026.csv
+python pitch_entropy.py statfast_2023.parquet ... statfast_2026.parquet --validate
+```
+
+| entropy (0-1) | how evenly the value is spread over | 2026 mean | SD |
+|---|---|---|---|
+| pitch (his shot entropy) | the single pitches | .952 | .005 |
+| spatial | a 5 x 5 grid: the zone's thirds and a border | .963 | .014 |
+| type (his shot-type entropy) | nine pitch types and the rest | .570 | .121 |
+
+(Location's, pitchers with 500 or more pitches.) As in the article, `stability` is the equal-weight
+mean of one minus each entropy and the zone rate (for his penalty-area share), and `*_adj` is the
+value times stability. A pitch's value can be negative, so the shares are of its absolute value.
+
+**Use the entropies as a profile, not the adjusted values as a better Location or PLV.** On 957 pairs
+of back-to-back seasons, 2023-26, 500 or more pitches in each (`--validate`):
+
+| r with next season's | Location | adjusted | PLV | adjusted |
+|---|---|---|---|---|
+| same value | .676 | .670 | .672 | .671 |
+| observed run value | .087 | .090 | .415 | .419 |
+
+* **Stability doesn't say how well a value carries over.** That is the value x stability term, and
+  its t is between -0.3 and 1.0 in all four tests.
+* **It is a count of pitch types.** Type entropy is 91% of the variance of stability. Pitch entropy
+  mostly follows the number of pitches (rank correlation .78 in 2023), spatial entropy hardly varies.
+* **Stable pitchers are no steadier.** With role held constant they miss their projection by a little
+  more, not less (t 1.4 to 3.0): a narrow arsenal has fewer pitches to average over.
+* **Type entropy does go with next season's results** (stability t 5.0 beside Location), but as role
+  and stuff: relievers throw fewer types. With both held constant it is gone (t -0.3).
+* **Multiplying shrinks toward zero from both sides**, so it helps a pitcher below average to be
+  unstable. xG has no such side.
+
 ## How it works
 
 Four chained models cover the pitch outcomes:
