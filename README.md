@@ -230,6 +230,50 @@ of back-to-back seasons, 2023-26, 500 or more pitches in each (`--validate`):
 * **Multiplying shrinks toward zero from both sides**, so it helps a pitcher below average to be
   unstable. xG has no such side.
 
+## Pitch Mix Changes
+
+Which pitchers are throwing a different mix from last season's, and since when.
+
+```bash
+python pitch_mix.py statfast_2025.parquet statfast_2026.parquet --out mix_alerts_2026.csv
+python pitch_mix_charts.py statfast_2025.parquet statfast_2026.parquet --pitcher "Joey Cantillo" --out charts/
+python pitch_mix.py statfast_2023.parquet ... statfast_2026.parquet --validate
+```
+
+![Joey Cantillo's mix moved from 2025 by outing, with the alert on June 26, 2026](assets/example_mix.png)
+
+**Mix moved** is the share of a pitcher's pitches that went to a different pitch type since last
+season. A pitch that kept its velocity and movement but changed its label doesn't count, and one that
+is close counts in part. After each outing the mix is averaged back to the last detected change, so the
+line is steady while the mix is and still jumps when it changes. It only uses the outings so far.
+
+**The alert** is the second straight outing at 27.5% or more, from 200 pitches on, for pitchers with 500
+or more last season. It needs no scoring, only pitch types, `release_speed`, `hb` and `ivb`. On 960 pairs
+of back-to-back seasons, 2023-26, 500 or more pitches in each (`--validate`):
+
+| rule | alerts | lasted | caught |
+|---|---|---|---|
+| 25%, one outing | 390 | .66 | 1.00 |
+| 25%, three outings | 292 | .79 | .98 |
+| 27.5%, one outing | 289 | .77 | .95 |
+| **27.5%, two outings** | 228 | .86 | .91 |
+| 30%, one outing | 176 | .85 | .75 |
+| 30%, two outings | 141 | .91 | .66 |
+
+*Lasted*: the mix was 20% or more from last season's over the rest of the season, where 200 or more
+pitches were left. *Caught*: of the pitchers 25% or more from last season's over the season, or from
+some point through its end. A 25% line catches those almost by definition.
+
+* **An alert means the mix is different now**, not that the change will last or that it helps.
+* **It costs some time.** The alert comes a median of about 100 pitches after one outing at 25%, and a
+  pitcher who sits just under the line can go months without one.
+* **The rule was picked on 2024-25.** In 2026 it held up: 69 alerts, .87 lasted, .85 caught.
+* `--min` sets the fewest pitches this season. The default, 200, is for use during a season. The rule was
+  only tested on pitchers who reached 500.
+
+The chart's table is the usage before and since the point that splits the season into its two most
+different mixes, or last season against this one if the change was there from the start.
+
 ## How it works
 
 Four chained models cover the pitch outcomes:
@@ -271,7 +315,9 @@ batted-ball results) are valued with linear weights.
 | `constants/run_values_by_count.csv` | run value of each outcome in each count |
 | `constants/plus_scale_constants.json` | plus-scale constants: pitcher season / season × pitch type / game / game × pitch type (2020–26) |
 | `hitter_response.py` | hitter response values per pitch and per hitter |
-| `hitter_charts.py`, `assets/` | the contour maps, with the page's font (DM Sans, OFL) and wordmark |
+| `hitter_charts.py`, `assets/` | the contour maps, with the page's font (DM Sans, OFL) and wordmark, and the README's examples |
+| `pitch_entropy.py` | entropy profiles of Location and Pitching value |
+| `pitch_mix.py`, `pitch_mix_charts.py` | pitch mix changes from last season: the alert list and the chart |
 | `site/hitter-heatmaps/` | the blandalytics.com/hitter-heatmaps/ page, and `build.py`, which makes its data from `hitter_response.py`'s output (the data itself is not kept here) |
 | `xwoba_ev.py`, `models/xwoba_ev.npz` | xwOBA from exit velocity, launch angle and spray angle |
 | `abs_2026.py`, `constants/abs_2026.json` | the 2026 ABS adjustment: reference zones and recalibrated stages |
