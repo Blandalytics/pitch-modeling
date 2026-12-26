@@ -17,8 +17,9 @@ constants/run_expectancy_state.json
 
 constants/pla_league.json  (--steps pla, on game_state.py's outputs instead of seasons)
     by season: earned_runs_per_pitch, which every pitch's PLA runs start from, the mean run values
-    they are measured against, ERA, and count_outcomes, the mean chance of each of COUNT_PLAYS in
-    each count, which PLV K% and BB% use for counts a pitcher threw nothing in
+    they are measured against, and ERA. For strikeouts (k) and walks (bb): *_per_pitch, *_by_count,
+    the chance that a plate appearance ends in one from each of the 12 counts, and *_added, the
+    mean change in that chance per pitch
 
 models/out_type_lgb_2326.json
     P(ground / air / popup | field out) from the pitch, with location (Pitching) and without
@@ -200,21 +201,35 @@ def play_weights(files: list[str], a, env: dict) -> np.ndarray:
     return w.reshape(8, 3, -1)
 
 
-def pla_league(files: list[str]) -> dict:
-    """Earned runs per pitch and per 9 innings, the mean of each value PLA uses, and the mean
-    outcome chances by count, by season."""
+def pla_league(files: list[str], hbp: np.ndarray) -> dict:
+    """By season: earned runs, strikeouts and walks per pitch, ERA, the chance that a plate
+    appearance ends in a strikeout or a walk from each count, and the mean of each pitch value that
+    PLA, plv_k and plv_bb are measured against."""
     values = list(gs.PLA_RUNS.values())
-    cols = ["game_date", "row_type", "earned_runs", "outs_made", "balls", "strikes", *values,
+    cols = ["game_pk", "at_bat_index", "event_index", "game_date", "row_type", "events",
+            "earned_runs", "outs_made", "balls", "strikes", *values,
             *(f"p_{o}" for o in gs.COUNT_PLAYS)]  # fmt: skip
     df = pd.concat([pd.read_parquet(f, columns=cols) for f in files])
+    df = df.sort_values(["game_pk", "at_bat_index", "event_index"]).reset_index(drop=True)
     year = df["game_date"].str[:4]
-    t = df.assign(pitches=df["row_type"].eq("pitch")).groupby(year)[
-        ["earned_runs", "pitches", "outs_made"]].sum()  # fmt: skip
-    units, P = gs.count_outcomes(df.assign(year=year), ["year"])
-    return {"earned_runs_per_pitch": (t["earned_runs"] / t["pitches"]).round(6).to_dict(),
-            "era": (27 * t["earned_runs"] / t["outs_made"]).round(4).to_dict(),
-            **df.groupby(year)[values].mean().round(6).to_dict(),
-            "count_outcomes": dict(zip(units["year"], P.round(5).tolist()))}  # fmt: skip
+    pitch, count = df["row_type"].eq("pitch"), gs.count_index(df["balls"], df["strikes"])
+    t = df.assign(pitches=pitch).groupby(year)[["earned_runs", "pitches", "outs_made"]].sum()
+    league = {"earned_runs_per_pitch": (t["earned_runs"] / t["pitches"]).round(6).to_dict(),
+              "era": (27 * t["earned_runs"] / t["outs_made"]).round(4).to_dict(),
+              **df.groupby(year)[values].mean().round(6).to_dict()}  # fmt: skip
+    pa = ["game_pk", "at_bat_index"]
+    ended = df.groupby(pa)["events"].transform("last")
+    last = ~df.duplicated(pa, keep="last")
+    for end, names in gs.PA_ENDS.items():
+        hit = ended.isin(names)
+        by_count = hit[pitch].groupby([year[pitch], count[pitch]]).mean().unstack()
+        added = gs.end_chance(df, end, by_count.loc[year].to_numpy(), hbp)
+        league |= {
+            f"{end}_per_pitch": ((hit & last).groupby(year).sum() / t["pitches"]).round(6).to_dict(),
+            f"{end}_by_count": {y: v.round(5).tolist() for y, v in by_count.iterrows()},
+            f"{end}_added": pd.Series(added).groupby(year).mean().round(6).to_dict(),
+        }
+    return league
 
 
 def main() -> None:
@@ -227,8 +242,8 @@ def main() -> None:
     a = ap.parse_args()
     path, env = a.constants / gs.STATE_FILE, abs_2026.load(a.constants / abs_2026.FILE)
     if "pla" in a.steps:
-        league = pla_league(a.data)
-        print(pd.DataFrame({k: v for k, v in league.items() if k != "count_outcomes"}).to_string())
+        league = pla_league(a.data, gs.RunExpectancy.load(path).hbp)
+        print(pd.DataFrame({k: v for k, v in league.items() if "by_count" not in k}).to_string())
         (a.constants / gs.PLA_FILE).write_text(json.dumps(league, indent=1))
         return
     if "re" in a.steps:

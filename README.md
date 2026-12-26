@@ -205,32 +205,39 @@ Over a season the two PLAs nearly agree (r = 0.990, 521 pitcher-seasons of 100+ 
 within a game. In alternating-game halves, `pla` tracks ERA in the other half (r = 0.29) better
 than ERA does (0.18).
 
-### PLV K% and BB%
+### PLV Strikeouts and Walks
 
-`--games` also gives each pitcher's K% and BB% next to the ones his pitches deserved. The Pitching
-chances of a ball, called strike, whiff and foul (`p_*` in the pitch file) are averaged in each count
-he pitched in, and a plate appearance is walked through the counts from 0-0 on those averages until
-it ends in a strikeout, a walk, a ball in play or a hit batter. The season's league averages
-(`count_outcomes` in `constants/pla_league.json`) stand in for counts he threw nothing in.
+`plv_k` and `plv_bb` value every pitch in strikeouts and walks, the way `narrative_pla_runs` does in
+earned runs, so they add up over an inning, a game or any other split:
+
+    plv_k = league strikeouts per pitch + (what the pitch added - the league's mean)
+
+What a pitch adds is the change in the chance that the plate appearance ends in a strikeout. The
+league's chance from each count (`k_by_count` in `constants/pla_league.json`: 22% at 0-0, 45% at 0-2)
+is weighted by the Pitching chances of a ball, called strike, whiff and foul (`p_*` in the pitch
+file); a ball in play or a hit batter takes it to 0. Walks work the same way. An average pitch in 2026
+is worth 0.057 strikeouts and 0.023 walks. Bases and outs play no part.
+
+`--innings` and `--games` sum them and divide by plate appearances:
 
 | column | meaning |
 |---|---|
-| `pa`, `k`, `bb`, `k_pct`, `bb_pct` | what happened, as fractions of plate appearances; walks include intentional ones |
-| `plv_k_pct`, `plv_bb_pct` | what his pitches deserved (count only: bases and outs play no part) |
+| `pa`, `k`, `bb`, `k_pct`, `bb_pct` | what happened, rates as fractions; walks include intentional ones |
+| `plv_k`, `plv_bb`, `plv_k_pct`, `plv_bb_pct` | what his pitches deserved |
 
-| season | league K%: PLV / actual | league BB%: PLV / actual |
+League PLV K% and BB% equal the actual ones in every season. By pitcher, 2023-26:
+
+| correlation | K% | BB% |
 |---|---|---|
-| 2023 | 23.0 / 22.7 | 8.5 / 8.6 |
-| 2024 | 23.1 / 22.5 | 7.9 / 8.2 |
-| 2025 | 23.0 / 22.2 | 8.1 / 8.4 |
-| 2026 | 22.6 / 22.1 | 8.7 / 8.9 |
+| PLV rate with the actual rate, season (400+ PA) | 0.78-0.81 | 0.84-0.90 |
+| PLV rate with the actual rate, same start (18+ PA) | 0.52-0.55 | 0.73-0.74 |
+| PLV rate with the actual rate, his next start | 0.24-0.27 | 0.11-0.14 |
+| actual rate with the actual rate, his next start | 0.13-0.21 | 0.07-0.09 |
 
-They are not rescaled, so PLV K% runs 0.3-0.8 points high. Over a season (400+ PA) they correlate
-with the actual rates at 0.76-0.80 (K%) and 0.85-0.89 (BB%). From one start to the pitcher's next (18+
-PA), PLV K% predicts K% better than K% does (r = 0.25-0.28, against 0.13-0.21), and PLV BB% predicts
-BB% slightly better than BB% does (0.10-0.13, against 0.07-0.09).
+A strike lowers the chance of a walk, so good pitches are often below 0 in `plv_bb`: about 21% of
+pitcher innings and 3% of starts sum to less than 0 walks. For strikeouts it is 0.2% of innings.
 
-`game_state.pa_rates()` gives them for any split.
+`game_state.pa_rates()` gives the rates for any split of summed columns.
 
 ### How It Differs From Pitching
 
