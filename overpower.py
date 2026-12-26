@@ -1,8 +1,9 @@
 """Overpower Score: how thoroughly a pitcher's pitches beat hitters, from pitch outcomes alone.
 
-    Overpower = 100 x (whiffs + 1/2 called strikes + 1/3 fouls - hard contact) / pitches
+    Overpower = 100 x (whiffs + 1/2 called strikes + 1/3 fouls - 1/2 hard hits) / pitches
 
-Balls and all other balls in play score 0. League average is 23.8 (2023-26; 23.7 in 2026).
+A hard hit is a ball in play at 95+ mph (Statcast's hard-hit cutoff). Balls and all other
+balls in play score 0. League average is 22.9 (2023-26; 22.8 in 2026).
 
     python overpower.py savant.csv [more files] --season 2026 --min 500 --out board.csv
     python overpower.py savant.csv --by pitch_type --min 200
@@ -15,27 +16,27 @@ import argparse
 import numpy as np
 import pandas as pd
 
-WEIGHTS = {"whiff": 1.0, "called_strike": 1 / 2, "foul": 1 / 3, "hard": -1.0, "other_bip": 0.0,
+WEIGHTS = {"whiff": 1.0, "called_strike": 1 / 2, "foul": 1 / 3, "hard_hit": -1 / 2, "other_bip": 0.0,
            "ball": 0.0}  # fmt: skip
 # bunts, pitchouts, and automatic balls and strikes are not swing/take contests: left out
 OUTCOME = {"swinging_strike": "whiff", "swinging_strike_blocked": "whiff", "foul_tip": "whiff",
            "called_strike": "called_strike", "foul": "foul", "ball": "ball",
            "blocked_ball": "ball", "hit_by_pitch": "ball", "hit_into_play": "other_bip"}  # fmt: skip
-HARD = (5, 6)  # Savant launch_speed_angle: solid contact, barrel
+HARD_HIT = 95.0  # mph, off a ball in play; one with no exit velocity recorded scores 0
 COLS = ["game_pk", "at_bat_number", "pitch_number", "game_year", "game_type", "pitcher",
-        "player_name", "pitch_type", "description", "events", "launch_speed_angle"]  # fmt: skip
+        "player_name", "pitch_type", "description", "events", "launch_speed"]  # fmt: skip
 
 
 def classify(df: pd.DataFrame) -> pd.Series:
     """Each pitch's scored outcome (a key of WEIGHTS), or NaN if the pitch is not scored."""
     out = df["description"].astype(object).map(OUTCOME)
-    hard = (out == "other_bip") & df["launch_speed_angle"].isin(HARD)
+    hard = (out == "other_bip") & (df["launch_speed"] >= HARD_HIT)
     bunt = df["events"].astype(object).fillna("").str.contains("bunt")
-    return out.mask(hard, "hard").mask(bunt)
+    return out.mask(hard, "hard_hit").mask(bunt)
 
 
 def score(df: pd.DataFrame) -> pd.DataFrame:
-    """The scored pitches, with their `outcome` and `overpower` points (-1 to 1)."""
+    """The scored pitches, with their `outcome` and `overpower` points (-1/2 to 1)."""
     df = df.assign(outcome=classify(df))
     df = df[df["outcome"].notna()]
     return df.assign(overpower=df["outcome"].map(WEIGHTS).astype(float))
@@ -47,9 +48,9 @@ def leaderboard(scored: pd.DataFrame, keys: list[str], min_pitches: int = 1) -> 
     board = g.agg(name=("player_name", "last"), pitches=("overpower", "size"),
                   overpower=("overpower", "mean"), sd=("overpower", "std"))  # fmt: skip
     board["se"] = board.pop("sd") / np.sqrt(board["pitches"])
-    for o in ("whiff", "called_strike", "foul", "hard"):
+    for o in ("whiff", "called_strike", "foul", "hard_hit"):
         board[o] = (scored["outcome"] == o).groupby([scored[k] for k in keys], observed=True).mean()
-    rates = ["overpower", "se", "whiff", "called_strike", "foul", "hard"]
+    rates = ["overpower", "se", "whiff", "called_strike", "foul", "hard_hit"]
     board[rates] *= 100
     board = board[board["pitches"] >= min_pitches]
     return board.sort_values("overpower", ascending=False).reset_index()
