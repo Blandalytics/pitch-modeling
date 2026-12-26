@@ -6,7 +6,8 @@
 The colours, Tanaka contours (lit from the upper left) and type are the Batted Ball Charts page's
 (blandalytics.github.io, batted-balls/chart.js). The layout is the PLV Hitter Heatmaps' (PLV_viz,
 hitter_app/pages/heatmaps.py): the pitcher's view, 40 by 54 inches from the ground up, with the
-strike zone in thirds, the plate, and the side the hitter stands on. The default is one sheet of all
+strike zone in thirds, the plate, and the side the hitter stands on. The header is the Swing
+Profiles page's (swing-profiles/plot.js). The default is one sheet of all
 four values, and --single draws each on its own.
 
 Each map is a hitter's values spread with a Gaussian kernel and summed, over the pitches they saw,
@@ -118,14 +119,14 @@ class Canvas:
         asc, desc, lines = box.y1, -box.y0, s.split("\n")
         step = 1.2 * asc + desc
         block = (len(lines) - 1) * step + asc + desc
-        y -= {"top": 0, "bottom": block, "center": block / 2}[va]
+        y -= {"top": 0, "baseline": asc, "bottom": block, "center": block / 2}[va]
         for i, line in enumerate(lines):
             self.ax.text(x, y + asc + i * step, line, ha=ha, va="baseline", **font, **kw)
 
-    def wordmark(self, right: float, middle: float, width: float):
+    def wordmark(self, right: float, top: float, width: float):
         im = plt.imread(ASSETS / "PitcherList_Stats_wordmark.png")
         h = width * im.shape[0] / im.shape[1]
-        box = [right - width, right, middle + h / 2, middle - h / 2]
+        box = [right - width, right, top + h, top]
         self.ax.imshow(im, extent=box, aspect="auto", interpolation="lanczos", zorder=5)
 
     def save(self, path: Path, scale: float):
@@ -201,38 +202,45 @@ def panel(cv: Canvas, g: pd.DataFrame, component: str, left, top, per, weight=1.
             colour="black", rotation=270 if lefty else 90, bbox=box, zorder=4)  # fmt: skip
 
 
+def header(cv: Canvas, name: str, line: str, left, right, width):
+    """The Swing Profiles header: the hitter over a grey second line, and the wordmark at the top
+    right. That page is 8 inches wide, and this is scaled to ``width``."""
+    inch = width / 8
+    for s, down, size, weight, colour in ((name, 0.25, 22, 700, HEADER), (line, 0.625, 14, 400, SUBHEADER)):
+        # a canvas "top" is the em box's, whose ascent is this share of the size in DM Sans
+        baseline = (down + 0.762 * size / 72) * inch
+        cv.text(s, left, baseline, size * inch / 200, weight, colour, ha="left", va="baseline")
+    cv.wordmark(right, 0.3 * inch, 0.25 * width)
+
+
 def footer(cv: Canvas, left, right, middle):
-    """The page's discrete bar laid flat with its ends named, and the wordmark."""
-    height, mark = 80, min(250, 0.21 * (right - left))
-    start, end = left + 120, right - mark - 150
+    """The page's discrete bar laid flat with its ends named, over the source."""
+    height, start, end = 80, left + 120, right - 120
     w = (end - start) / len(STEPS)
     for i, c in enumerate(STEPS):
         seam = 0.5 if i < len(STEPS) - 1 else 0
         cv.ax.add_patch(Rectangle((start + i * w, middle - height / 2), w + seam, height, fc=c, ec="none"))
     cv.text("Less/\nFewer", (left + start) / 2, middle, 11, 700, LABEL_BLUE)
-    cv.text("MLB\nAvg", (start + end) / 2, middle, min(8.5, 0.15 * w), 700, "black")
-    cv.text("More", end + 62, middle, 11, 700, LABEL_RED)
-    cv.wordmark(right, middle - 12, mark)
-    cv.text("Data: MLB Statcast", right, middle + 40, 7, colour=SUBHEADER, ha="right")
+    cv.text("MLB\nAvg", (start + end) / 2, middle, 8.5, 700, "black")
+    cv.text("More", (end + right) / 2, middle, 11, 700, LABEL_RED)
+    cv.text("Data: MLB Statcast", right, middle + 66, 7, colour=SUBHEADER, ha="right")
 
 
-def draw(g: pd.DataFrame, rows: list[list[str]], path: Path, per: float, switch=False, scale=2.0) -> None:
+def draw(g: pd.DataFrame, rows: list[list[str]], path: Path, per: float, scale=2.0) -> None:
     """The values in ``rows`` on one image, ``per`` layout pixels to the inch."""
     wide, tall, gap_x, gap_y, side, top = 2 * HALF * per, TALL * per, 44, 118, 44, 252
     width = 2 * side + len(rows[0]) * wide + (len(rows[0]) - 1) * gap_x
-    height = top + len(rows) * tall + (len(rows) - 1) * gap_y + 148
+    height = top + len(rows) * tall + (len(rows) - 1) * gap_y + 176
     cv = Canvas(width, height)
-    hand = f" ({g['stand'].iloc[0]}HH)" if switch else ""  # a switch hitter is charted a side at a time
-    cv.text(f"{g['batter_name'].iloc[-1]}'s {int(g['season'].iloc[0])}{hand}", width / 2, 26, 17, 700,
-            HEADER, va="top")  # fmt: skip
-    cv.text("Hitter Process Map", width / 2, 90, 14, va="top")
+    line = f"{int(g['season'].iloc[0])} Hitter Process Map, as {g['stand'].iloc[0]}HB"
+    header(cv, g["batter_name"].iloc[-1], line, side, width - side, width)
     for r, row in enumerate(rows):
         for c, component in enumerate(row):
             x, y = side + c * (wide + gap_x), top + r * (tall + gap_y)
             panel(cv, g, component, x, y, per, 1.5 if per < 15 else 1.0)
             cv.text(TITLE[component], x + wide / 2, y - 46, 14, 500, va="bottom")
             cv.text(total(g, component), x + wide / 2, y - 12, 9, colour=SUBHEADER, va="bottom")
-    footer(cv, side, width - side, height - 74)
+    footer(cv, side, width - side, height - 102)
     cv.save(path, scale)
 
 
@@ -301,10 +309,10 @@ def main() -> None:
         if a.single:
             for component in TITLE:
                 paths.append(a.out / f"{stem}_{component}.png")
-                draw(g, [[component]], paths[-1], 24, switch)
+                draw(g, [[component]], paths[-1], 24)
         else:
             paths.append(a.out / f"{stem}.png")
-            draw(g, SHEET, paths[-1], 12.5, switch)
+            draw(g, SHEET, paths[-1], 12.5)
         print("\n".join(map(str, paths)))
 
 
