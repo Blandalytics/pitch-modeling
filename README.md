@@ -143,7 +143,7 @@ python hitter_response.py statfast_2026.parquet --out response_2026.parquet --su
 python hitter_charts.py response_2026.parquet --hitter "Yordan Alvarez" --out charts/
 ```
 
-![Six contour maps of where Yordan Alvarez added value in 2026](assets/example_sheet.png)
+![Four contour maps of where Yordan Alvarez added value in 2026](assets/example_sheet.png)
 
 The nine outcome probabilities behind Pitching are valued at the count the pitch was thrown in
 (`run_values_by_count.csv`, here + = good for the hitter). Each value is a step up the chain of
@@ -181,7 +181,7 @@ pitch's expected value.
   `launch_speed`, `launch_angle` and `spray_angle` (0 = center, pull side negative), all statfast
   columns. Pass whole games.
 
-The charts have the bands, Tanaka contours and type of the
+The charts cover the four plain values, not the hitter-aware ones. They have the bands, Tanaka contours and type of the
 [Batted Ball Charts](https://blandalytics.com/batted-balls) page, in the layout of the PLV Hitter
 Heatmaps: the pitcher's view, with the strike zone in thirds, the plate, and the side the hitter
 stands on. A map is the hitter's values spread by location over the pitches they saw, so it adds up

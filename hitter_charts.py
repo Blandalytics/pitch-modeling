@@ -7,15 +7,14 @@ The colours, Tanaka contours (lit from the upper left) and type are the Batted B
 (blandalytics.github.io, batted-balls/chart.js). The layout is the PLV Hitter Heatmaps' (PLV_viz,
 hitter_app/pages/heatmaps.py): the pitcher's view, 40 by 54 inches from the ground up, with the
 strike zone in thirds, the plate, and the side the hitter stands on. The default is one sheet of all
-six values, and --single draws each on its own.
+four values, and --single draws each on its own.
 
 Each map is a hitter's values spread with a Gaussian kernel and summed, over the pitches they saw,
 so it shows where the value came from: colour needs both a difference and the pitches to make it
 on, and the map adds up to the hitter's total, given under its title per 100 pitches. Values are
 already against what the models expect of the league, whose own map is flat, so 0 is MLB average.
 
-Every hitter shares one colour scale per value (SCALE), and an aware value has its plain one's, so
-charts compare.
+Every hitter shares one colour scale per value (SCALE), so charts compare.
 """
 
 from __future__ import annotations
@@ -53,15 +52,13 @@ LIT, SHADE, LINE, LINE_BASE = 0.7, 0.45, 1.4, 0.3
 
 # ---- the values -----------------------------------------------------------------------------
 # kernel width in feet: the leave-one-out choice for each value (hitter_response.py --tune)
-WIDTH = {"aggression": 0.35, "decisions": 0.35, "contact": 0.35, "power": 0.5,
-         "aware_contact": 0.35, "aware_decisions": 0.35}  # fmt: skip
+WIDTH = {"aggression": 0.35, "decisions": 0.35, "contact": 0.35, "power": 0.5}
 # what a map is multiplied by to sit on LEVELS: the outer band starts where the median qualified
 # hitter's map peaks, so half of them reach it somewhere (--scale)
 SCALE = {"aggression": 5.9, "decisions": 73.5, "contact": 54.0, "power": 40.5}
 TITLE = {"aggression": "Aggression", "decisions": "Decisions", "contact": "Contact",
-         "power": "Power", "aware_contact": "Aware Contact",
-         "aware_decisions": "Aware Decisions"}  # fmt: skip
-SHEET = [["aggression", "decisions", "contact"], ["power", "aware_decisions", "aware_contact"]]
+         "power": "Power"}  # fmt: skip
+SHEET = [["aggression", "decisions"], ["contact", "power"]]
 
 # ---- the heatmaps' frame, in inches ---------------------------------------------------------
 HALF, TALL = 20, 54  # each way from the middle of the plate, and up from the ground
@@ -70,10 +67,6 @@ INSET = 1.5  # how far inside the hitter's zone its top and bottom are drawn
 PLATE = [(-8.5, 1), (-8.25, 2), (0, 3), (8.25, 2), (8.5, 1)]  # its point away from the pitcher
 STANDS = 17.1  # where "Stands Here" sits, towards the hitter
 NX, NZ = 135, 181  # grid points
-
-
-def scale_of(component: str) -> float:
-    return SCALE[component.removeprefix("aware_")]
 
 
 def fmt(component: str, v: float) -> str:
@@ -169,7 +162,7 @@ def tanaka(ax, lines, field, to_index, clip, weight=1.0):
 def panel(cv: Canvas, g: pd.DataFrame, component: str, left, top, per, weight=1.0):
     """One contour map under the strike zone, ``per`` layout pixels to the inch."""
     x, z, m = value_map(g, component)
-    field, ax = m * scale_of(component), cv.ax
+    field, ax = m * SCALE[component], cv.ax
 
     def at(inches_x, inches_z):  # the pitcher's view: the catcher's right is on the left
         return left + (HALF - inches_x) * per, top + (TALL - inches_z) * per
