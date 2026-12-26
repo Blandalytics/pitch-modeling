@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,900&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/shared/plpd.css?v=3">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body class="plpd">
 <main class="page">
@@ -35,6 +35,10 @@
           <ul id="playerList" class="plpd-autocomplete__menu suggest-list" role="listbox" hidden></ul>
         </div>
       </div>
+      <div class="plpd-filter-field">
+        <label class="plpd-filter-field__label" for="boardMin">Min pitches</label>
+        <input id="boardMin" class="num" type="number" min="250" step="50" inputmode="numeric" placeholder="1000">
+      </div>
       <button class="plpd-btn" id="png" type="button" disabled>Share image ▾</button>
     </div>
     <div class="row views-row">
@@ -50,17 +54,25 @@
     <p class="plpd-status" id="status" aria-live="polite">Loading hitters…</p>
   </section>
 
-  <section class="results" id="results" hidden>
-    <figure class="figure" id="figure"><canvas id="fig" role="img" aria-label="Hitter heatmap"></canvas></figure>
-    <div class="side">
-      <div class="plpd-mini">
-        <h2 class="plpd-mini__title" id="aboutTitle"></h2>
-        <p class="plpd-mini__desc" id="aboutText"></p>
+  <div class="split">
+    <section class="board" id="board" aria-label="Leaderboard" hidden>
+      <details id="boardBox" open>
+        <summary id="boardSum">Leaderboard</summary>
+        <div class="plpd-table-wrap board-wrap"><table class="plpd-table" id="boardTable"></table></div>
+      </details>
+    </section>
+    <section class="results" id="results" hidden>
+      <figure class="figure" id="figure"><canvas id="fig" role="img" aria-label="Hitter heatmap"></canvas></figure>
+      <div class="side">
+        <div class="plpd-mini">
+          <h2 class="plpd-mini__title" id="aboutTitle"></h2>
+          <p class="plpd-mini__desc" id="aboutText"></p>
+        </div>
+        <div class="vals" id="vals"></div>
+        <p class="plpd-pane__desc small" id="sample"></p>
       </div>
-      <div class="vals" id="vals"></div>
-      <p class="plpd-pane__desc small" id="sample"></p>
-    </div>
-  </section>
+    </section>
+  </div>
 
   <section class="plpd-pane how">
     <details>
@@ -71,6 +83,7 @@
       <p><b>Decisions</b> is the expected value of the choice made, to swing or to take, less the expected value of the pitch.</p>
       <p><b>Contact</b> is the value of what the swing did (whiff, foul or ball in play), less the expected value of a swing at that pitch. Every ball in play counts here at its expected value.</p>
       <p><b>Power</b> is the value of the batted ball, from its exit velocity, launch angle and spray angle, less the expected value of a ball in play on that pitch.</p>
+      <p><b>Process</b>, on the leaderboard, is Decisions, Contact and Power added together: everything the hitter's choices, swings and batted balls were worth, in runs per 100 pitches against what the pitches they saw would expect. Aggression is not part of it, because it counts swings and not runs. A switch hitter's two sides are counted together there.</p>
       <p><b>The map</b> spreads each pitch's value around where it crossed the plate and adds them up, per 100 pitches the hitter saw. Color needs both a difference from MLB average and enough pitches there to make it, so a pale spot can mean an average hitter or a place few pitches go. It is not a rate for each pitch. The figure above the map is the whole of it: the total per 100 pitches seen. Each value has one color scale, shared by every hitter and season.</p>
       <p><b>Share image</b> copies or downloads all four maps together, whichever is open on the page.</p>
       <p><b>The view</b> is the pitcher's, from the ground up. The box is the width of the plate, split in thirds, and its top and bottom are drawn 1.5 inches inside the hitter's own strike zone, so a pitch just outside the box can still be a strike.</p>
@@ -85,6 +98,6 @@
 <script src="https://cdn.jsdelivr.net/npm/d3-contour@4.0.2/dist/d3-contour.min.js"></script>
 <script src="/shared/share-image.js?v=2"></script>
 <script src="chart.js?v=6"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

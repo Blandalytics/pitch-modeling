@@ -1,7 +1,7 @@
 /* hitter-heatmaps page layout on top of PLPD (shared/plpd.css), after swing-locations */
 [hidden]{display:none !important}
 *{box-sizing:border-box}
-.page{max-width:1080px; margin:0 auto; padding:32px var(--layout-page-content-gutter) 64px; display:flex; flex-direction:column; gap:var(--space-600)}
+.page{max-width:1320px; margin:0 auto; padding:32px var(--layout-page-content-gutter) 64px; display:flex; flex-direction:column; gap:var(--space-600)}
 .controls{display:flex; flex-direction:column; gap:var(--space-400)}
 .row{display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-400)}
 .fields .grow{flex:1 1 280px}
@@ -16,22 +16,61 @@
 .suggest-list li span{white-space:nowrap}
 .suggest-list li small{min-width:0; overflow:hidden; text-overflow:ellipsis}
 
-.results{display:grid; grid-template-columns:minmax(0, 580px) minmax(0, 1fr); gap:var(--space-600); align-items:start}
-/* all four maps together get more room than one */
-.results.wide{grid-template-columns:minmax(0, 720px) minmax(0, 1fr)}
-.results.wide .figure{max-width:720px}
-.results.wide .vals{grid-template-columns:minmax(0, 1fr)}
-.figure{margin:0; width:100%; max-width:580px; justify-self:center; border-radius:var(--radius-xl); overflow:hidden; background:#292C42;
+/* the leaderboard beside the maps, as tall as they are with the numbers under it (the pitcher cards'
+   layout); one above the other when narrow */
+.split{display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 560px); grid-template-areas:"board figure" "side figure";
+  grid-template-rows:auto 1fr; gap:var(--space-400) var(--space-600); align-items:start}
+.results{display:contents}
+.board{grid-area:board; align-self:stretch}
+.figure{margin:0; width:100%; max-width:600px; grid-area:figure; justify-self:center; border-radius:var(--radius-xl); overflow:hidden; background:#292C42;
   box-shadow:var(--shadow-pl-data-table-wrap-shadow)}
 .figure canvas{display:block; width:100%; height:auto}
-.side{display:flex; flex-direction:column; gap:var(--space-400); min-width:0}
-.vals{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px}
+.side{grid-area:side; display:flex; flex-direction:column; gap:var(--space-400); min-width:0}
+.vals{display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px}
 .val{display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:var(--radius-md); background:var(--surfaces-surface-2); border:1px solid var(--surface-border-card); min-width:0}
 .val.on{border-color:rgba(85,232,255,.7)}
 .val span{font-family:var(--font-display); font-size:13px; color:var(--text-text-meta)}
 .val b{font-family:var(--font-display); font-size:20px; font-weight:700; color:var(--base-white); font-variant-numeric:tabular-nums}
 .val i{font-style:normal; font-size:12px; color:var(--text-text-nav)}
 .small{font-size:13px; color:var(--text-text-nav)}
+
+/* the leaderboard: sortable, sticky head and names, a row opens that hitter */
+.board summary{cursor:pointer; width:max-content; max-width:100%; padding:2px 0 8px; font-family:var(--font-display); font-size:14px;
+  font-weight:600; color:var(--brand-brand-cyan)}
+.board summary .n{color:var(--text-text-nav); font-weight:500}
+.board summary:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:2px; border-radius:4px}
+#boardTable td.none{text-align:left; color:var(--text-text-nav); cursor:default}
+input.num{box-sizing:border-box; height:40px; width:110px; padding:0 12px; border:1px solid var(--borders-border-tab);
+  border-radius:var(--radius-lg); background:var(--surfaces-surface-3); box-shadow:var(--shadow-pl-filter-search-input-inset);
+  font-family:var(--font-text); font-size:14px; font-weight:500; line-height:1.2; color:var(--text-text-cell); font-variant-numeric:tabular-nums}
+input.num::placeholder{color:var(--text-text-cell)}
+input.num:hover{background-color:#262940}
+input.num:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:2px}
+@media (min-width:1241px){
+  .split:has(.board:not([hidden]) #boardBox[open]){grid-template-rows:minmax(420px, 1fr) auto}
+  .board:has(#boardBox[open]){container-type:size}
+  .board-wrap{max-height:calc(100cqh - 32px)}
+}
+#boardTable{width:100%}
+#boardTable th,#boardTable td{padding:6px; text-align:center; white-space:nowrap}
+#boardTable thead th{position:sticky; top:0; z-index:2; font-size:13px}
+#boardTable th button{all:unset; cursor:pointer}
+#boardTable th button:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:2px}
+#boardTable thead th:hover{color:var(--data-table-pl-data-table-cell-text)}
+#boardTable td{font-size:14px; font-variant-numeric:tabular-nums; background:var(--data-table-pl-data-table-scroll-base-bg)}
+#boardTable td.rk{color:var(--text-text-nav); width:1%}
+#boardTable .who{position:sticky; left:0; z-index:1; text-align:left}
+#boardTable thead .who{z-index:3}
+#boardTable td.who{max-width:260px; overflow:hidden; text-overflow:ellipsis}
+#boardTable td.who a{color:var(--brand-brand-cyan); text-decoration:none; font-family:var(--font-display); font-weight:600}
+#boardTable td.who a:hover,#boardTable td.who a:focus-visible{text-decoration:underline}
+#boardTable td.who .meta{margin-left:8px; color:var(--text-text-nav); font-size:13px}
+#boardTable td.x{font-family:var(--font-display); font-weight:700}
+#boardTable .first{border-left:1px solid var(--data-table-pl-data-table-header-border)}
+#boardTable tbody tr{cursor:pointer}
+#boardTable tbody tr:hover td{background:var(--data-table-pl-data-table-row-hover-bg)}
+#boardTable tbody tr.on td{background:var(--data-table-pl-data-table-row-open-bg)}
+#boardTable tbody tr:last-child td{border-bottom:0}
 
 .how .plpd-prose p{margin:0 0 10px}
 .how .plpd-prose p:last-child{margin-bottom:0}
@@ -43,14 +82,25 @@
 .how summary:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:4px; border-radius:4px}
 .how details[open] summary{margin-bottom:10px}
 
-@media (max-width:860px){.results,.results.wide{grid-template-columns:minmax(0, 1fr)} .results.wide .vals{grid-template-columns:repeat(2, minmax(0, 1fr))} .side{max-width:720px; width:100%; justify-self:center}}
+@media (max-width:1240px){
+  .split{grid-template-columns:minmax(0, 1fr); grid-template-areas:"board" "figure" "side"; grid-template-rows:none}
+  .figure{max-width:720px}
+  .side{max-width:720px; width:100%; justify-self:center}
+  .board-wrap{max-height:min(45vh, 420px)}
+}
 @media (max-width:600px){
+  .vals{grid-template-columns:repeat(2, minmax(0, 1fr))}
+  input.num{width:100%}
+  .fields .grow + .plpd-filter-field{order:0}
+  #boardTable th,#boardTable td{padding:6px 8px}
+  #boardTable td.who{max-width:150px}
+  #boardTable td.who .meta{display:none}
   .page{padding:20px 16px 48px; gap:var(--space-400)}
   .row{gap:12px}
   .fields .plpd-filter-field{flex:1 1 40%}
   .fields .grow{flex-basis:100%; order:-1}
   #season{width:100%}
-  #png{flex:1 1 40%}
+  #png{flex:1 1 100%}
   .controls .plpd-chips{gap:8px}
 }
 @media (pointer:coarse){.controls .plpd-chip,.controls .plpd-btn,.controls select,.controls input{min-height:44px}}

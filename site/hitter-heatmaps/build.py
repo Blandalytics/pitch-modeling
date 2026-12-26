@@ -14,6 +14,10 @@ keys it has in the bucket under hitter-heatmaps/:
                  it draws (a Range request): the zone's bottom and top (2 uint16, hundredths of an
                  inch), the totals per 100 pitches (4 int16, hundredths), the value of one step of each
                  map (4 float32), then the four maps (int8), in VALUES' order
+  leaders-<season>.json  the leaderboard, a row per hitter in the index with both sides together:
+                 [[ids], [pitches], then the totals per 100 pitches in VALUES' order: aggression in
+                 tenths of a swing, the others in hundredths of a run]. Every pitch counts, a switch
+                 hitter's under MIN_PITCHES from one side included
 
 A map is hitter_charts.value_map times SCALE, so its units are the chart's levels (the bands' edges
 are -9, -7 ... 9). It is stored as the coefficients of the uniform cubic B-spline surface nearest it
@@ -91,6 +95,15 @@ def record(g: pd.DataFrame, check: list | None) -> bytes:
     return b"".join(a.tobytes() for a in (*head, *coefs))
 
 
+def leaders(df: pd.DataFrame, ids: list[int]) -> list[list[int]]:
+    g = df[df["batter"].isin(ids)].groupby("batter")
+    n = g.size()
+    per100 = [100 * g[v].sum() / n for v in VALUES]
+    scale = [10 if v == "aggression" else 100 for v in VALUES]
+    return [[int(i) for i in n.index], n.tolist(),
+            *[[round(x * k) for x in t] for t, k in zip(per100, scale, strict=True)]]  # fmt: skip
+
+
 def build_season(path: Path, out: Path, names: dict, check: list | None):
     cols = ["season", "batter", "batter_name", "stand", "zone_x", "zone_z", "zone_bot", "zone_top", *VALUES]
     df = pd.read_parquet(path, columns=cols).astype({"stand": str, "batter_name": str})
@@ -104,6 +117,8 @@ def build_season(path: Path, out: Path, names: dict, check: list | None):
             records.append(record(g, check))
             names[int(batter)] = g["batter_name"].iloc[-1]
     (out / f"{season}.bin").write_bytes(b"".join(records))
+    text = json.dumps(leaders(df, ids), separators=(",", ":"))
+    (out / f"leaders-{season}.json").write_bytes(text.encode())
     print(f"{season}: {len(set(ids))} hitters, {len(ids)} hitter-sides", flush=True)
     return int(season), [ids, sides, pitches]
 
@@ -131,7 +146,7 @@ def main() -> None:
         c = pd.DataFrame(check, columns=["value", "levels", "moved"]).groupby("value", sort=False)
         print("largest error on a map, in levels (a band is 2), and the % of the chart in another band")
         print(c.agg(["median", "max"]).round(2).to_string())
-    for p in [a.out / "index.json", *files]:
+    for p in [a.out / "index.json", *files, *sorted(a.out.glob("leaders-*.json"))]:
         b = p.read_bytes()
         print(hashlib.sha256(b).hexdigest(), len(b), p.name)
 
