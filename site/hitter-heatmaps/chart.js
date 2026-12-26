@@ -27,7 +27,7 @@
   // ---- the design system's tokens, by name -------------------------------------------------------
   const GROUND = ["#1f213a", "#3a3a58"];                                // gradient-chart-bg, corner to corner
   const FRAME = "#385c911a", OUTLINE = "#ffffff21";                     // chart-process-plus-frame-border, overlay-white-13
-  const NAME = "#73efff", HEADING = "#ffc277", BODY = "#ebeae7";        // brand-cyan-header, brand-amber, body-text
+  const NAME = "#73efff", HEADING = "#ffffff", BODY = "#ebeae7";        // brand-cyan-header, base-white, body-text
   const LOW = "#98b3de", HIGH = "#f08a8a";                              // blue-200, red-300
   const FONT = '"DM Sans", "Segoe UI", "DejaVu Sans", sans-serif';      // display: headings and labels
   const DATA = '"Work Sans", "Segoe UI", "DejaVu Sans", sans-serif';    // text: data and meta lines
