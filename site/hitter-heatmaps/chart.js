@@ -106,10 +106,10 @@
     const y = {};
     y.name = 0.25 * w / 8 + 0.762 * f.name;
     y.line = y.name + Math.max(38 * h, 1.5 * f.line);
-    const bar = Math.max(50 * k, 2.4 * f.ends), end = 3.8 * f.ends;
+    const bar = Math.max(50 * k, 2.4 * f.ends), end = 3.6 * f.ends;
     y.bar = y.line + Math.max(44 * k, 18);
-    // the legend's steps, centered, with room for a name at each end
-    const cell = Math.min(46 * k, (w - 2 * side - 2 * end) / STEPS.length), inside = cell >= 2.3 * f.mid;
+    // the legend, its names included, is centered over 80% of the width
+    const cell = (0.8 * w - 2 * end) / STEPS.length, inside = cell >= 2.3 * f.mid;
     y.title = y.bar + bar + (inside ? 0 : 1.2 * f.mid) + Math.max(72 * k, 1.9 * f.title);
     y.total = y.title + Math.max(37 * k, 1.55 * f.total);
     y.top = y.total + Math.max(17 * k, 0.85 * f.total);
@@ -151,15 +151,15 @@
     view.charts.forEach((row, r) => row.forEach((c, i) => panel(ctx, text, view, c, L, side + i * L.across, r * L.down)));
 
     // the legend: its steps between their two ends
-    const middle = y.bar + L.bar / 2, start = (w - STEPS.length * L.cell) / 2, end = start + STEPS.length * L.cell;
+    const middle = y.bar + L.bar / 2, start = 0.1 * w + L.end;
     STEPS.forEach((c, i) => {
       ctx.fillStyle = c;
       ctx.fillRect(start + i * L.cell, y.bar, L.cell + (i < STEPS.length - 1 ? 0.5 : 0), L.bar);
     });
-    const lines = (rows, x, size, colour) => rows.forEach((s, i) =>
-      text(s, x, middle + 0.35 * size + (i - (rows.length - 1) / 2) * 1.08 * size, size, { weight: 700, colour }));
-    lines(["Less/", "Fewer"], start - L.end / 2, f.ends, LOW);
-    lines(["More"], end + L.end / 2, f.ends, HIGH);
+    const lines = (rows, x, size, colour, ha) => rows.forEach((s, i) =>
+      text(s, x, middle + 0.35 * size + (i - (rows.length - 1) / 2) * 1.08 * size, size, { weight: 700, colour, ha }));
+    lines(["Less/", "Fewer"], 0.1 * w, f.ends, LOW, "left");
+    lines(["More"], 0.9 * w, f.ends, HIGH, "right");
     if (L.inside) lines(["MLB", "Avg"], w / 2, f.mid, "black");
     else text("MLB Avg", w / 2, y.bar + L.bar + 1.2 * f.mid, f.mid, { weight: 700 });   // no room in its step: under it
     text("Data: MLB Statcast", w - side, y.source, f.source, { face: DATA, ha: "right" });
