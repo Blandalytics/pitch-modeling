@@ -184,11 +184,12 @@ def main() -> None:
         order = pd.Series(np.random.default_rng(seed).random(len(s))).groupby(code).rank(method="first").to_numpy()
         for k in (25, 50, 100, 200, 400):
             Z = means(V, order <= k)
+            grade, results = Z[:, :2], Z[:, 2:4]
             r, b = (n[i] >= k) & (n[j] >= 100), (n[i] >= k) & (n[j] >= k)
-            row = {"grade": three(Z, Y, i[r], j[r], n[j][r]), "results": three(Z[:, 2:4], Y, i[r], j[r], n[j][r]),
+            row = {"grade": three(grade, Y, i[r], j[r], n[j][r]), "results": three(results, Y, i[r], j[r], n[j][r]),
                    "bat speed": {"swing": corr(Z[i[r], 4], Y[j[r]].sum(1), n[j][r])},
-                   "grade repeats": three(Z, Z, i[b], j[b], np.ones(b.sum())),
-                   "results repeat": three(Z[:, 2:4], Z[:, 2:4], i[b], j[b], np.ones(b.sum()))}  # fmt: skip
+                   "grade repeats": three(grade, grade, i[b], j[b], np.ones(b.sum())),
+                   "results repeat": three(results, results, i[b], j[b], np.ones(b.sum()))}  # fmt: skip
             draws += [(k, name, seg, x) for name, v in row.items() for seg, x in v.items()]
     mean = pd.DataFrame(draws, columns=["k", "name", "seg", "r"]).groupby(["k", "name", "seg"], sort=False)["r"].mean()
     sizes = {}

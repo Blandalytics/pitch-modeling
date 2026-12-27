@@ -342,10 +342,13 @@ One swing's result is mostly luck and the pitch, so the grade correlates with it
 
 | swings seen | 25 | 50 | 100 | 200 | 400 |
 |---|---|---|---|---|---|
-| bat path alone, predicting the other half | .28 | .34 | .38 | .41 | .45 |
+| bat path alone, predicting the other half | .28 | .31 | .34 | .35 | .38 |
 | Swing runs, predicting the other half | .15 | .22 | .28 | .36 | .44 |
 | average bat speed, predicting the other half | .27 | .28 | .30 | .31 | .33 |
-| bat path alone, against itself in the other half | .41 | .57 | .71 | .82 | .90 |
+| bat path alone, against itself in the other half | .56 | .70 | .83 | .91 | .96 |
+
+The average agrees with itself at r = .5 after about 20 swings, or three games (Contact+ 13, Power+ 5).
+It says more about a hitter's other swings than their own runs do until somewhere past 100 swings.
 
 Season to season, weighted by the harmonic mean of swings (1,548 pairs), it repeats at .87 (Contact
 .87, Power .91), against .80 for Swing+. It predicts next season's Swing runs at .42, against .66 for
