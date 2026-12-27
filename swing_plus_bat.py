@@ -1,50 +1,45 @@
-"""Swing+ from bat tracking alone: the same grade read only from how the bat moved.
+"""Swing+ from the bat's path alone: a grade for every swing, read only from how the bat moved.
 
-    python swing_plus_bat.py savant/ --out swing_plus_bat_2026.csv     # Statcast Search exports
+    python swing_plus_bat.py savant/ --out swings.csv --hitters hitters.csv    # Statcast exports
 
-The inputs are the seven fields Savant gives for a tracked swing, as it gives them: bat speed, swing
-length, attack angle, attack direction, swing path tilt, and where the ball was met (how far from
-the body and how far out front). Nothing about the pitch, the count, the result or the batted ball
-goes in, so grading needs none of the pitch models. miss_distance is left out because it is only
-filled in on whiffs, so having it gives the result away.
+Each swing is graded by four of the fields Savant gives for it, as it gives them: bat speed, attack
+angle, attack direction and swing path tilt. The pitch, the count, the result and the batted ball
+stay out, so grading needs none of the pitch models.
 
-The targets are Process Contact and Power (hitter_response.py, runs per 100 swings), and as in
-swing_plus.py each trait is weighted by what it says about the same hitter's OTHER swings:
+    contact_runs = sum of four curves, one per field        runs per 100 swings like this one
+    power_runs   = the same with its own four curves
+    swing_runs   = contact_runs + power_runs
 
-    bat_speed, attack_angle, attack_direction, tilt     a curve each, averaged over the swings
-    reach      how the swing moves with the ball's distance from the body
-    depth      how the swing moves with how far out front the ball is met
-    links      how speed, length and the angles move with each other
+Every run of a swing's grade belongs to one field ({contact,power}_from_<field>). The curves were
+fitted to Process Contact and Power (hitter_response.py) by swing_plus_bat_fit.py.
 
-The last three are the hitter's own covariances between two fields, each measured from the hitter's
-own average, so they say how a swing adjusts and not what it is on average.
+A hitter's grade is the average of their swings, and the plus scale is Stuff+'s:
 
-The plus scale, sample-size weights, standard errors and switch hitters are swing_plus.py's.
+    plus = 100 + 15 * (runs per 100 swings - mean) / sd
+
+100 is that season's average swing and 15 points is one standard deviation between hitter-seasons,
+so single swings range much wider than hitters do.
 """
 
 from __future__ import annotations
 
 import argparse
-from itertools import combinations
+import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 import savant_swings
-import swing_plus as swp
+from swing_plus import FULL, LEAGUE_SWINGS, spline
 
-MODEL = "swing_plus_bat.npz"
-FIELDS = ["bat_speed", "swing_length", "attack_angle", "attack_direction", "tilt", "intercept_x",
-          "intercept_y"]  # fmt: skip
-CURVES = ["bat_speed", "attack_angle", "attack_direction", "tilt"]
-PAIRS = {  # trait -> the pairs of fields whose covariance it reads
-    "reach": [(f, "intercept_x") for f in (*FIELDS[:5], "intercept_y")],
-    "depth": [(f, "intercept_y") for f in FIELDS[:5]],
-    "links": list(combinations(FIELDS[:5], 2)),
-}
-TRAITS = [*CURVES, *PAIRS]
+MODEL = Path(__file__).resolve().parent / "models" / "swing_plus_bat.npz"
+FIELDS = ["bat_speed", "attack_angle", "attack_direction", "tilt"]
+SEGMENTS = ("contact", "power")
 SWINGS = ["S", "W", "F", "T", "X"]  # call codes: whiffs, fouls, foul tips, balls in play
+ID = ["season", "game_date", "game_pk", "at_bat_index", "pitch_number", "batter", "batter_name",
+      "bat_team", "stand"]  # fmt: skip
+PLUS = {"swing": "Swing+", "contact": "Contact+", "power": "Power+"}
 
 
 def swings(raw: pd.DataFrame) -> pd.DataFrame:
@@ -52,95 +47,90 @@ def swings(raw: pd.DataFrame) -> pd.DataFrame:
     d = savant_swings.to_statfast(raw)
     code = d["call_code"].fillna("").to_numpy(object)
     bunt = d["event_desc"].fillna("").str.contains("bunt", case=False).to_numpy(bool) & (code == "X")
-    keep = np.isin(code, SWINGS) & ~bunt
-    s = d[keep].reset_index(drop=True)
-    s["in_play"] = code[keep] == "X"
-    s["tracked"] = (s["bat_speed"].notna() & s["swing_length"].gt(0) & s["attack_angle"].notna()).to_numpy(bool)
-    return s
+    return d[np.isin(code, SWINGS) & ~bunt].reset_index(drop=True)
 
 
-def covariances(Z: np.ndarray, code: np.ndarray, n: int) -> np.ndarray:
-    """(units, 21): each unit's covariances between fields, in the order of PAIRS. Z is
-    standardized; a swing missing a field is skipped."""
-    ok = np.isfinite(Z).all(axis=1)
-    Z, c = Z[ok], code[ok]
-    count = np.bincount(c, minlength=n)
-    mean = np.stack([np.bincount(c, z, n) for z in Z.T], 1) / np.maximum(count, 1)[:, None]
-    R, at = Z - mean[c], {f: i for i, f in enumerate(FIELDS)}
-    out = [np.bincount(c, R[:, at[a]] * R[:, at[b]], n) for pairs in PAIRS.values() for a, b in pairs]
-    return np.stack(out, 1) / np.maximum(count - 1, 1)[:, None]
+def tracked(s: pd.DataFrame) -> np.ndarray:
+    return s[FIELDS].notna().all(axis=1).to_numpy(bool)
 
 
-class Model(swp.Model):
+class Model:
     """What swing_plus_bat_fit.py wrote to models/swing_plus_bat.npz."""
-
-    names = TRAITS
 
     def __init__(self, arrays: dict):
         self.a = arrays
-        self.meta = swp.json.loads(bytes(arrays["meta"]).decode())
+        self.meta = json.loads(bytes(arrays["meta"]).decode())
 
     @classmethod
     def load(cls, path: Path | None = None) -> Model:
-        return super().load(path or swp.HERE / "models" / MODEL)
+        with np.load(path or MODEL) as z:
+            return cls({k: z[k] for k in z.files})
 
-    def standardize(self, s: pd.DataFrame) -> np.ndarray:
-        lo, hi, mean, sd = self.a["fields"]
-        return (s[FIELDS].to_numpy(float).clip(lo, hi) - mean) / sd
+    def center(self, season: int, k: int, X: np.ndarray) -> np.ndarray:
+        """The league's average basis to take off: the fitted season's, this data's for a new
+        season with enough swings, else the last fitted one's."""
+        seasons = self.meta["seasons"]
+        if season not in seasons and len(X) >= LEAGUE_SWINGS:
+            return X.mean(axis=0)
+        return self.a["center"][seasons.index(season) if season in seasons else -1, k]
 
-    def traits(self, s: pd.DataFrame, by: list[str] = swp.UNIT) -> pd.DataFrame:
-        """One row per unit: its swings, and what each trait says about Contact (c_<trait>) and
-        Power (p_<trait>). Results are added when the swings carry them (swing_plus.swings)."""
-        whole = s["tracked"].to_numpy(bool) & s[CURVES].notna().all(axis=1).to_numpy(bool)
-        s = s[whole].reset_index(drop=True)
-        season = s["season"].to_numpy()
-        total = {y: int((season == y).sum()) for y in np.unique(season)}
-        g = s.groupby(by, sort=True)
-        code, n = g.ngroup().to_numpy(), len(g)
-        out = g.agg(name=("batter_name", "last"), team=("bat_team", "last"), swings=("bat_speed", "size"),
-                    balls_in_play=("in_play", "sum")).reset_index()  # fmt: skip
-        count = out["swings"].to_numpy(float)
-        for name in CURVES:
-            X = swp.spline(s[name].to_numpy(float), self.a[f"knots_{name}"])
-            v = np.empty((len(X), 2))
-            for y in total:
+    def grade(self, s: pd.DataFrame) -> pd.DataFrame:
+        """One row per swing with bat tracking (the index is kept): runs per 100 swings in total,
+        by segment and by field, and Swing+, Contact+ and Power+."""
+        s = s[tracked(s)]
+        out = s[[c for c in (*ID, *FIELDS) if c in s]].copy()
+        season = s["season"].to_numpy(int)
+        by_field = np.empty((len(s), len(FIELDS), 2))
+        for k, field in enumerate(FIELDS):
+            X = spline(s[field].to_numpy(float), self.a["knots"][k])
+            for y in np.unique(season):
                 r = season == y
-                v[r] = (X[r] - self.center(y, name, X[r], total[y])) @ self.a[f"coef_{name}"]
-            for q, seg in enumerate(swp.SEGMENTS):
-                out[f"{seg[0]}_{name}"] = np.bincount(code, v[:, q], n) / count
-        C, i = covariances(self.standardize(s), code, n), 0
-        for name, pairs in PAIRS.items():
-            x = C[:, i : i + len(pairs)].copy()
-            i += len(pairs)
-            for y in total:
-                r = (out["season"] == y).to_numpy()
-                league = np.average(x[r], axis=0, weights=count[r])
-                x[r] -= self.center(y, name, league[None], total[y])
-            v = x / self.a[f"scale_{name}"] @ self.a[f"coef_{name}"]
-            for q, seg in enumerate(swp.SEGMENTS):
-                out[f"{seg[0]}_{name}"] = v[:, q]
-        if "contact" in s:
-            for name, x in (("contact", s["contact"]), ("power", s["power"].fillna(0)), ("runs_over", s["runs_over"])):
-                x = x.to_numpy(float).copy()
-                for y in total:
-                    r = season == y
-                    x[r] -= self.center(y, f"result_{name}", x[r][:, None], total[y])[0]
-                out[f"result_{name}"] = np.bincount(code, x, n) / count
-        return out
+                by_field[r, k] = (X[r] - self.center(y, k, X[r])) @ self.a["coef"][k]
+        for q, seg in enumerate(SEGMENTS):
+            out[f"{seg}_runs"] = by_field[:, :, q].sum(axis=1)
+        out["swing_runs"] = out["contact_runs"] + out["power_runs"]
+        for q, seg in enumerate(SEGMENTS):
+            for k, field in enumerate(FIELDS):
+                out[f"{seg}_from_{field}"] = by_field[:, k, q]
+        return self.plus(out)
+
+    def plus(self, d: pd.DataFrame) -> pd.DataFrame:
+        return d.assign(**{title: 100 + 15 * (d[f"{seg}_runs"] - self.meta["plus"][seg]["mean"])
+                           / self.meta["plus"][seg]["sd"] for seg, title in PLUS.items()})  # fmt: skip
+
+
+def hitters(graded: pd.DataFrame, by: tuple[str, ...] = ("season", "batter")) -> pd.DataFrame:
+    """The average of each hitter's swings (or of any other group of them), and one standard error
+    of Swing+: how far another sample of as many swings would move it."""
+    g = graded.sort_values(["game_date", "at_bat_index", "pitch_number"], kind="stable").groupby(list(by), sort=True)
+    out = g.agg(name=("batter_name", "last"), team=("bat_team", "last"),
+                bats=("stand", lambda x: "S" if x.nunique() > 1 else x.iloc[0]), swings=("stand", "size"))  # fmt: skip
+    values = [*PLUS.values(), *(c for c in graded if c.endswith("_runs") or "_from_" in c), *FIELDS]
+    out[values] = g[values].mean()
+    out.insert(out.columns.get_loc("Swing+") + 1, "Swing+ SE", g["Swing+"].std() / np.sqrt(out["swings"]))
+    return out.reset_index()
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("data", type=Path, help="Savant pitches: a .csv / .parquet file or a folder of them")
-    ap.add_argument("--out", type=Path, required=True, help="one row per hitter-season (.csv or .parquet)")
-    ap.add_argument("--by-side", action="store_true", help="one row per side for switch hitters")
-    ap.add_argument("--min-swings", type=int, default=1)
+    ap.add_argument("--out", type=Path, help="one row per swing (.csv or .parquet)")
+    ap.add_argument("--hitters", type=Path, help="one row per hitter-season (.csv or .parquet)")
+    ap.add_argument("--by-side", action="store_true", help="--hitters: one row per side of the plate")
+    ap.add_argument("--min-swings", type=int, default=1, help="--hitters: leave out smaller samples")
     a = ap.parse_args()
     s = swings(savant_swings.read(a.data))
-    d = swp.leaderboard(s, Model.load(), a.by_side)
-    d = d[d["swings"] >= a.min_swings].reset_index(drop=True)
-    d.to_parquet(a.out, index=False) if a.out.suffix == ".parquet" else d.to_csv(a.out, index=False, encoding="utf-8-sig")
-    print(f"{len(s):,} swings, {len(d):,} hitter-seasons -> {a.out}")
+    graded = Model.load().grade(s)
+    d = hitters(graded, ("season", "batter", "stand") if a.by_side else ("season", "batter"))
+    share = s.assign(ok=tracked(s)).groupby(["season", "batter"])["ok"].mean().rename("tracked_share")
+    d = d.merge(share.reset_index(), on=["season", "batter"])
+    d = d[(d["tracked_share"] >= FULL) & (d["swings"] >= a.min_swings)]
+    d = d.sort_values(["season", "Swing+"], ascending=[True, False]).reset_index(drop=True)
+    for table, path in ((graded, a.out), (d, a.hitters)):
+        if path:
+            table.to_parquet(path, index=False) if path.suffix == ".parquet" else table.to_csv(
+                path, index=False, encoding="utf-8-sig")  # fmt: skip
+    print(f"{len(s):,} swings, {len(graded):,} graded, {len(d):,} hitter-seasons")
     show = ["season", "name", "team", "bats", "swings", "Swing+", "Contact+", "Power+", "swing_runs"]
     regulars = d[d["swings"] >= d["swings"].max() / 3]
     print(regulars.nlargest(15, "Swing+")[show].round(1).to_string(index=False))
