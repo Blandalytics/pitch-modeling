@@ -3,25 +3,35 @@
     python swing_plus_bat.py savant/ --out swings.csv --hitters hitters.csv    # Statcast exports
 
 Each swing is graded by four of the fields Savant gives for it: bat speed, attack angle, attack
-direction and swing path tilt. The pitch's location, the count and the hands are controlled for, the
-way Stuff+ controls for them, and are never graded themselves. The result, the batted ball and the
-pitch's own quality stay out, so grading needs none of the pitch models.
+direction and swing path tilt. As in Stuff+ (score_pitches.py), outcomes are predicted first and
+priced after. Two models are chained:
 
-    contact_runs = sum of the four parts below              runs per 100 swings like this one
-    power_runs   = the same with its own four               over the league's average swing at
-    swing_runs   = contact_runs + power_runs                that location, in that count
+    contact       whiff / foul / in play                    for every swing
+    batted ball   out / single / double / triple / home run for a ball in play
+
+Both are sequential logits: whiff or not, then foul or in play, then out or hit, and so on up the
+bases. A stage's log-odds are
+
+    league(context) + effect(count) * (index(bat path) - the league's index in that context)
+
+where the context is the pitch's batter-relative side, its height in the zone, the count and both
+hands. So a swing that moved like the league's average one on that pitch gets the league's outcomes
+there. The index adds one value for each part of the bat's path:
 
     bat_speed           a curve
     attack_angle        a surface with the pitch's height
     attack_direction    a surface with the pitch's distance in or out from the hitter
     tilt                a surface with the pitch's height
 
-Each part also has a curve of its own for two strikes. From every part comes off what the league's
-swings earn from it at the same location (batter-relative side, height in the zone), count and hands
-(the hitter's and the pitcher's), so a hitter gets nothing for the pitches they swing at.
+The seven outcomes are then priced at the count's run values (constants/run_values_by_count.csv, the
+table Stuff+ uses), per 100 swings and over the league's average swing in the same context:
 
-Every run of a swing's grade belongs to one part ({contact,power}_from_<part>). swing_plus_bat_fit.py
-fitted them to observed runs on swings with the same context taken out.
+    contact_runs = whiffs and fouls at their price, a ball in play at that context's average one
+    power_runs   = chance of a ball in play * (what the batted-ball model says it is worth - that average)
+    swing_runs   = contact_runs + power_runs
+
+Every run of a swing's grade belongs to one part ({contact,power}_from_<part>): what the part adds,
+averaged over the orders in which the four could be put in (Shapley values).
 
 A hitter's grade is the average of their swings, and the plus scale is Stuff+'s:
 
@@ -35,6 +45,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from itertools import product
+from math import factorial
 from pathlib import Path
 
 import numpy as np
@@ -46,8 +58,16 @@ from swing_plus import FULL, LEAGUE_SWINGS, spline
 
 HERE = Path(__file__).resolve().parent
 MODEL = HERE / "models" / "swing_plus_bat.npz"
+PRICES = HERE / "constants" / "run_values_by_count.csv"
 PARTS = {"bat_speed": None, "attack_angle": "z_n", "attack_direction": "x_b", "tilt": "z_n"}  # part -> location
 FIELDS = list(PARTS)
+MODELS = {  # each model's outcomes in order; every one but the last is a stage
+    "contact": ("whiff", "foul", "in_play"),
+    "batted_ball": ("out", "single", "double", "triple", "home_run"),
+}
+STAGES = [(m, o) for m, outcomes in MODELS.items() for o in outcomes[:-1]]
+OUTCOMES = {"swinging_strike": "whiff", "foul": "foul", "field_out": "out", "single": "single",
+            "double": "double", "triple": "triple", "home_run": "home_run"}  # fmt: skip
 CONTEXT = ["x_b", "z_n", "balls", "strikes", "stand", "platoon"]
 LOCATION = {"x_b": np.linspace(-1.2, 1.2, 5), "z_n": np.linspace(-0.3, 1.1, 5)}  # knots in the surfaces
 FINE = {"x_b": np.linspace(-1.6, 1.6, 7), "z_n": np.linspace(-0.6, 1.4, 7)}  # and in the context,
@@ -81,23 +101,65 @@ def tensor(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.einsum("ij,ik->ijk", a, b).reshape(len(a), -1)
 
 
+def count_of(s: pd.DataFrame) -> np.ndarray:
+    return 3 * s["balls"].to_numpy(int) + s["strikes"].to_numpy(int)
+
+
 def design(s: pd.DataFrame, knots: dict) -> np.ndarray:
-    """What a swing is graded on: for each part its curve or surface, then its two-strike curve."""
-    two = s["strikes"].eq(2).to_numpy(np.float32)[:, None]
+    """What the index is made of: each part's curve or surface."""
     place = {c: spline(s[c].to_numpy(float), k) for c, k in LOCATION.items()}
-    out = []
-    for part, where in PARTS.items():
-        curve = spline(s[part].to_numpy(float), knots[part])
-        out += [curve if where is None else tensor(curve, place[where]), curve * two]
-    return np.hstack(out)
+    curves = {p: spline(s[p].to_numpy(float), knots[p]) for p in PARTS}
+    return np.hstack([curves[p] if c is None else tensor(curves[p], place[c]) for p, c in PARTS.items()])
 
 
-def context(s: pd.DataFrame) -> np.ndarray:
-    """The league's context: location by the two hands, and a coarser location by count."""
+def context(s: pd.DataFrame, seasons: list[int]) -> np.ndarray:
+    """The league's context: location by the two hands, a coarser location by count, and the season
+    (one outside the fitted seasons counts as the nearest)."""
     fine, coarse = (tensor(*(spline(s[c].to_numpy(float), k) for c, k in knots.items())) for knots in (FINE, COARSE))
     hands = 2 * s["stand"].eq("L").to_numpy(int) + s["platoon"].to_numpy(int)
-    count = 3 * s["balls"].to_numpy(int) + s["strikes"].to_numpy(int)
-    return np.hstack([tensor(np.eye(4, dtype=np.float32)[hands], fine), tensor(np.eye(12, dtype=np.float32)[count], coarse)])
+    year = np.searchsorted(seasons, s["season"].to_numpy(int).clip(seasons[0], seasons[-1]))
+    one = lambda k, n: np.eye(n, dtype=np.float32)[k]  # noqa: E731
+    return np.hstack([tensor(one(hands, 4), fine), tensor(one(count_of(s), 12), coarse), one(year, len(seasons))])
+
+
+def prices() -> np.ndarray:
+    """(counts, the seven outcomes): the run values Stuff+ uses, per 100 swings."""
+    return 100 * pd.read_csv(PRICES, index_col="outcome").loc[list(OUTCOMES)].to_numpy().T
+
+
+def chances(odds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The six stages' log-odds -> each model's outcome probabilities: whiff, foul and in play, and
+    what a ball in play becomes."""
+    q, out, k = 1 / (1 + np.exp(-odds)), [], 0
+    for outcomes in MODELS.values():
+        left, p = 1.0, []
+        for _ in outcomes[:-1]:
+            p.append(left * q[..., k])
+            left, k = left * (1 - q[..., k]), k + 1
+        out.append(np.stack([*p, left], axis=-1))
+    return out[0], out[1]
+
+
+def value(contact: np.ndarray, batted: np.ndarray, price: np.ndarray, average) -> np.ndarray:
+    """(swings, Contact and Power): the chances at their prices, with the context's average ball in play."""
+    ball = (batted * price[:, 2:]).sum(axis=1)
+    return np.column_stack([(contact[:, :2] * price[:, :2]).sum(axis=1) + contact[:, 2] * average,
+                            contact[:, 2] * (ball - average)])  # fmt: skip
+
+
+def shapley(run, n: int) -> np.ndarray:
+    """What each of n parts adds to run(which parts are in), averaged over every order of adding them."""
+    runs = {on: run(on) for on in product((False, True), repeat=n)}
+    out = []
+    for k in range(n):
+        total = 0.0
+        for on, r in runs.items():
+            if not on[k]:
+                size = sum(on)
+                share = factorial(size) * factorial(n - size - 1) / factorial(n)
+                total = total + share * (runs[(*on[:k], True, *on[k + 1 :])] - r)
+        out.append(total)
+    return np.stack(out, axis=1)
 
 
 def chunks(n: int) -> list[slice]:
@@ -105,39 +167,61 @@ def chunks(n: int) -> list[slice]:
 
 
 class Model:
-    """What swing_plus_bat_fit.py wrote to models/swing_plus_bat.npz."""
+    """What swing_plus_bat_fit.py wrote to models/swing_plus_bat.npz: the two outcome models, stage by
+    stage (coef, effect, and the league's log-odds and index by context), and the league's averages of
+    what comes out of them."""
 
     def __init__(self, arrays: dict):
         self.a = arrays
         self.meta = json.loads(bytes(arrays["meta"]).decode())
         self.knots = {f: arrays[f"knots_{f}"] for f in FIELDS}
+        self.price = prices()
 
     @classmethod
     def load(cls, path: Path | None = None) -> Model:
         with np.load(path or MODEL) as z:
             return cls({k: z[k] for k in z.files})
 
+    def odds(self, s: pd.DataFrame, W: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Each stage's log-odds for the league in the context (swings, stages), and what each part of
+        the swing adds to them (swings, parts, stages)."""
+        X, at, coef = design(s, self.knots), self.a["at"], self.a["coef"]
+        index = np.stack([X[:, a:b] @ coef[a:b] for a, b in zip(at, at[1:])], 1)
+        index = index - np.einsum("ij,jkq->ikq", W, self.a["league_index"], optimize=True)
+        return W @ self.a["league_odds"], index * self.a["effect"][count_of(s)][:, None, :]
+
+    def chances(self, s: pd.DataFrame) -> pd.DataFrame:
+        """Both models' probabilities for every swing. The batted-ball ones are for a ball in play."""
+        out = []
+        for r in chunks(len(s)):
+            league, parts = self.odds(s.iloc[r], context(s.iloc[r], self.meta["seasons"]))
+            out.append(np.hstack(chances(league + parts.sum(axis=1))))
+        names = [f"p_{o}" for outcomes in MODELS.values() for o in outcomes]
+        return pd.DataFrame(np.concatenate(out), columns=names, index=s.index)
+
     def parts(self, s: pd.DataFrame) -> np.ndarray:
-        """(swings, parts, Contact and Power), over the league's average swing in that context.
-        A season's own level still has to come off."""
+        """(swings, parts, Contact and Power) in runs per 100 swings, over the league in that context."""
         out = np.empty((len(s), len(PARTS), 2))
         for r in chunks(len(s)):
-            X, W = design(s.iloc[r], self.knots), context(s.iloc[r])
-            own = np.stack([X[:, a:b] @ self.a["coef"][a:b] for a, b in zip(self.a["at"], self.a["at"][1:])], 1)
-            out[r] = own - np.einsum("ij,jkq->ikq", W, self.a["context"], optimize=True)
+            W = context(s.iloc[r], self.meta["seasons"])
+            league, parts = self.odds(s.iloc[r], W)
+            price, average = self.price[count_of(s.iloc[r])], W @ self.a["league_ball"]
+
+            def run(on):
+                return value(*chances(league + parts[:, list(on)].sum(axis=1)), price, average)
+
+            out[r] = shapley(run, len(PARTS)) - np.einsum("ij,jkq->ikq", W, self.a["league_runs"], optimize=True)
         return out
 
     def level(self, season: int, runs: np.ndarray) -> np.ndarray:
-        """The league's average by part: the fitted season's, this data's for a new season with
-        enough swings, else the last fitted one's."""
-        seasons = self.meta["seasons"]
-        if season not in seasons and len(runs) >= LEAGUE_SWINGS:
-            return runs.mean(axis=0)
-        return self.a["level"][seasons.index(season) if season in seasons else -1]
+        """The league's average by part that still has to come off: a season the fit did not have, with
+        enough swings, is centered on itself."""
+        new = season not in self.meta["seasons"] and len(runs) >= LEAGUE_SWINGS
+        return runs.mean(axis=0) if new else np.zeros(runs.shape[1:])
 
-    def grade(self, s: pd.DataFrame) -> pd.DataFrame:
+    def grade(self, s: pd.DataFrame, probs: bool = False) -> pd.DataFrame:
         """One row per swing with bat tracking (the index is kept): runs per 100 swings in total,
-        by segment and by part, and Swing+, Contact+ and Power+."""
+        by segment and by part, and Swing+, Contact+ and Power+. probs adds both models' chances."""
         s = s[tracked(s)]
         out = s[[c for c in dict.fromkeys((*ID, *FIELDS, *CONTEXT)) if c in s]].copy()
         season = s["season"].to_numpy(int)
@@ -151,7 +235,8 @@ class Model:
         for q, seg in enumerate(SEGMENTS):
             for k, part in enumerate(PARTS):
                 out[f"{seg}_from_{part}"] = by_part[:, k, q]
-        return self.plus(out)
+        out = self.plus(out)
+        return out.join(self.chances(s)) if probs else out
 
     def plus(self, d: pd.DataFrame) -> pd.DataFrame:
         return d.assign(**{title: 100 + 15 * (d[f"{seg}_runs"] - self.meta["plus"][seg]["mean"])
@@ -164,8 +249,12 @@ def hitters(graded: pd.DataFrame, by: tuple[str, ...] = ("season", "batter")) ->
     g = graded.sort_values(["game_date", "at_bat_index", "pitch_number"], kind="stable").groupby(list(by), sort=True)
     out = g.agg(name=("batter_name", "last"), team=("bat_team", "last"),
                 bats=("stand", lambda x: "S" if x.nunique() > 1 else x.iloc[0]), swings=("stand", "size"))  # fmt: skip
-    values = [*PLUS.values(), *(c for c in graded if c.endswith("_runs") or "_from_" in c), *FIELDS]
+    values = [*PLUS.values(), *(c for c in graded if c.endswith("_runs") or "_from_" in c or c.startswith("p_")), *FIELDS]
     out[values] = g[values].mean()
+    batted = [f"p_{o}" for o in MODELS["batted_ball"] if f"p_{o}" in graded]
+    if batted:  # chances for a ball in play: by how likely each swing was to put one there
+        by_ball = graded[batted].mul(graded["p_in_play"], axis=0).groupby([graded[c] for c in by]).sum()
+        out[batted] = by_ball.div(g["p_in_play"].sum(), axis=0)
     out.insert(out.columns.get_loc("Swing+") + 1, "Swing+ SE", g["Swing+"].std() / np.sqrt(out["swings"]))
     return out.reset_index()
 
@@ -177,9 +266,10 @@ def main() -> None:
     ap.add_argument("--hitters", type=Path, help="one row per hitter-season (.csv or .parquet)")
     ap.add_argument("--by-side", action="store_true", help="--hitters: one row per side of the plate")
     ap.add_argument("--min-swings", type=int, default=1, help="--hitters: leave out smaller samples")
+    ap.add_argument("--probs", action="store_true", help="add both models' outcome probabilities")
     a = ap.parse_args()
     s = swings(savant_swings.read(a.data))
-    graded = Model.load().grade(s)
+    graded = Model.load().grade(s, a.probs)
     d = hitters(graded, ("season", "batter", "stand") if a.by_side else ("season", "batter"))
     share = s.assign(ok=tracked(s)).groupby(["season", "batter"])["ok"].mean().rename("tracked_share")
     d = d.merge(share.reset_index(), on=["season", "batter"])
