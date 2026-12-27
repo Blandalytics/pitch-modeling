@@ -190,6 +190,92 @@ regular just reaches the outer band. `--single` draws each value on its own imag
 picks a switch hitter's side. The zone drawn is the plate's 17 inches wide, as on the pitcher cards,
 with its top and bottom 1.5 inches inside the hitter's own zone (in 2026, the ABS zone).
 
+## Swing+
+
+How many runs a hitter's swing is worth, whatever pitches they saw, on the same plus scale: 100 is
+the average swing and 15 points is one standard deviation. Contact+ and Power+ are its two parts.
+
+```bash
+python swing_plus.py savant/ --out swing_plus_2026.csv
+```
+
+`savant/` holds Statcast Search exports (`.csv` or `.parquet`, whole games), which have the bat
+tracking that statfast files do not. `savant_swings.py` puts them in the scorer's format.
+`--by-side` keeps a switch hitter's sides apart, and `--swings` also writes every swing's values.
+
+The value is the Hitter Response chain, per 100 swings:
+
+```
+Swing runs = Contact runs + Power runs
+
+Contact   the whiff, the foul or an average ball in play, less the expected swing
+Power     the batted ball less an average ball in play there; 0 without a ball in play
+```
+
+Both are measured against that pitch's location, count and stuff. The runs add up exactly. The plus
+grades do not, because each is scaled by its own spread.
+
+Results alone settle slowly: a hitter's Swing runs reach r = .5 at about 350 swings. So the grade
+reads ten traits of each swing and weights them by what they say about the runs the same hitter adds
+on their **other** swings (odd against even game days, and next season):
+
+| trait | why it says something | spread it causes in Swing runs |
+|---|---|---|
+| `bat_speed` | sets the ceiling on exit velocity, and settles in about 6 swings | 0.84 |
+| `whiffs` | misses beyond what the pitches should draw: strikes, and no chance at damage | 0.74 |
+| `squared` | share of the possible exit velocity reached: how flush the contact is | 0.45 |
+| `ev_la` | exit velocity for the launch angle: hard balls in the air, not on the ground | 0.34 |
+| `tilt` | a steeper swing path than the pitch usually draws gives more Power at no cost in Contact | 0.23 |
+| `power` | the batted balls' value itself | 0.19 |
+| `attack_angle` | an uphill bat adds Power up to about 14° over expected and always costs Contact | 0.08 |
+| `la_spray` | where the balls go: line drives and flies beat grounders, and grounders to center or the other way are worst | 0.08 |
+| `attack_direction` | a bat pointed to the opposite field trades Contact for Power, about evenly | 0.05 |
+| `fouls` | fouls beyond expected give up balls in play: less Contact, but they go with more Power | 0.01 |
+
+(Spread: the standard deviation, in runs per 100 swings, of what the trait adds across
+hitter-seasons of 500+ swings.)
+
+* **Context.** The five bat traits are taken against what hitters do with that pitch: its location,
+  velocity, movement, approach angle, count and the hands (LightGBM). The pitch explains 20% of the
+  variance in bat speed and 49% in tilt.
+* **Shapes, not averages.** Every trait goes through a smooth curve (a surface for the batted-ball
+  pairs) before it is averaged, so the whole distribution counts.
+* **Weights by sample size.** A trait's average over n swings is its true value plus noise / n. At 25
+  swings bat speed counts about twice what whiffs do; by a full season they are nearly even and the
+  batted balls have more say. Small samples stay near 100. `Swing+ SE` is one standard error, about
+  6 points for a regular.
+
+**How well it works**, for hitters the fit did not see (2023 second half to 2026, 1.11M swings):
+
+| correlation with | Swing+ | the hitter's own Swing runs |
+|---|---|---|
+| Swing runs in the other half of the season | .56 | .42 |
+| Swing runs in a half of the next or last season | .50 | .38 |
+| 2026, with 2026 left out of the fit: half to half | .56 | .45 |
+| 2026, with 2026 left out of the fit: 2025 to 2026 | .53 | .41 |
+
+| swings seen | 25 | 50 | 100 | 200 | 400 |
+|---|---|---|---|---|---|
+| Swing+ predicting the other half | .41 | .46 | .51 | .55 | .58 |
+| Swing runs predicting the other half | .17 | .23 | .30 | .36 | .44 |
+| Swing+ against itself in the other half | .65 | .68 | .73 | .78 | .84 |
+
+The other half's runs are noisy themselves, so no measure could get past about .65 in the first
+table. From one season to the next (300+ swings in both), Swing+ correlates .80 with itself.
+
+**Left out**, because they add nothing once those ten are in: swing acceleration (what is left of it
+after bat speed predicts nothing, whether estimated per swing or taken from the swing-profiles page's
+curves), swing length, contact depth, miss distance, the spread or skew of any trait, and changes by
+count. Each moved the correlations above by .005 or less.
+
+**Limits.** Swing decisions are not in it. Hitters who swing at more pitches out of the zone grade
+higher (5 points per standard deviation). Part of that is skill, since it also shows on pitches down
+the middle. The rest is probably that a patient hitter's rare chases are the ones where they were
+fooled.
+
+`swing_plus_fit.py` refits everything from `--swings` files in about half a minute and prints the
+measurements above.
+
 ## How it works
 
 Four chained models cover the pitch outcomes:
@@ -231,6 +317,9 @@ batted-ball results) are valued with linear weights.
 | `constants/run_values_by_count.csv` | run value of each outcome in each count |
 | `constants/plus_scale_constants.json` | plus-scale constants: pitcher season / season × pitch type / game / game × pitch type (2020–26) |
 | `hitter_response.py` | hitter response values per pitch and per hitter |
+| `swing_plus.py`, `models/swing_plus.npz` | Swing+, Contact+ and Power+ |
+| `swing_plus_fit.py` | fits Swing+ and measures it |
+| `savant_swings.py` | Statcast Search exports in the scorer's format, with bat tracking |
 | `hitter_charts.py`, `assets/` | the contour maps, with the page's font (DM Sans, OFL) and wordmark |
 | `site/hitter-heatmaps/` | the blandalytics.com/hitter-heatmaps/ page, and `build.py`, which makes its data from `hitter_response.py`'s output (the data itself is not kept here) |
 | `xwoba_ev.py`, `models/xwoba_ev.npz` | xwOBA from exit velocity, launch angle and spray angle |
