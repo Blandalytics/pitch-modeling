@@ -108,7 +108,7 @@ SWING_COLS = ["game_pk", "game_date", "season", "at_bat_index", "pitch_number", 
               "x_whiff", "x_foul", "v_swing", "contact", "power", "runs_over",
               "launch_speed", "launch_angle", "spray_angle", "tracked", "bat_speed",
               "swing_length", "attack_angle", "attack_direction", "tilt", "intercept_x",
-              "squared"]  # fmt: skip
+              "intercept_y", "squared"]  # fmt: skip
 
 
 # ---- the ten traits of a swing ---------------------------------------------------------------
@@ -193,6 +193,8 @@ def basis(s: pd.DataFrame, knots: dict, rank: EVRank) -> dict[str, tuple[np.ndar
 class Model:
     """What swing_plus_fit.py wrote to models/swing_plus.npz."""
 
+    names = TRAITS
+
     def __init__(self, arrays: dict):
         self.a = arrays
         self.meta = json.loads(bytes(arrays["meta"]).decode())
@@ -267,8 +269,8 @@ class Model:
     def grade(self, units: pd.DataFrame) -> pd.DataFrame:
         """Runs per 100 swings for each unit, in total, by segment and by trait."""
         out = units.copy()
-        K = len(TRAITS)
-        V = out[[f"{q[0]}_{k}" for q in SEGMENTS for k in TRAITS]].to_numpy(float)
+        K = len(self.names)
+        V = out[[f"{q[0]}_{k}" for q in SEGMENTS for k in self.names]].to_numpy(float)
         rows = np.empty((len(V), 2 * K, 2))
         left = np.empty((len(V), 3))
         for n in out["swings"].unique():
@@ -279,7 +281,7 @@ class Model:
         out["contact_runs"], out["power_runs"] = by_trait[:, :, 0].sum(1), by_trait[:, :, 1].sum(1)
         out["swing_runs"] = out["contact_runs"] + out["power_runs"]
         for q, seg in enumerate(SEGMENTS):
-            for k, name in enumerate(TRAITS):
+            for k, name in enumerate(self.names):
                 out[f"{seg}_from_{name}"] = by_trait[:, k, q]
         for q, seg in enumerate((*SEGMENTS, "swing")):
             out[f"{seg}_var"] = left[:, q]

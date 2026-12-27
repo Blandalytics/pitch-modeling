@@ -285,6 +285,73 @@ fooled.
 `swing_plus_fit.py` refits everything from `--swings` files in about half a minute and prints the
 measurements above.
 
+## Swing+ From Bat Tracking Alone
+
+The same grade read only from how the bat moved. The inputs are Savant's per-pitch bat tracking
+fields as they come: bat speed, swing length, attack angle, attack direction, swing path tilt and
+where the ball was met (`intercept_ball_minus_batter_pos_x/y_inches`). Whiffs, fouls, batted balls,
+the pitch and the count stay out. Process Contact and Power are only what the fit learns to predict,
+so grading runs on raw Savant exports without any of the pitch models.
+
+```bash
+python swing_plus_bat.py savant/ --out swing_plus_bat_2026.csv
+```
+
+The method, the scale and the standard errors are Swing+'s. The traits are different:
+
+| trait | what it reads | spread it causes in Swing runs |
+|---|---|---|
+| `bat_speed` | a curve: Power climbs from about 65 mph up, and Contact is best near 59 | 0.76 |
+| `depth` | how speed, length and the angles change with how far out front the ball is met | 0.52 |
+| `reach` | how they change with how far the ball is from the body | 0.45 |
+| `links` | how speed, length and the angles change with each other | 0.33 |
+| `attack_angle` | a curve: more uphill trades Contact for Power, for a small net gain | 0.20 |
+| `tilt` | a curve: a steeper swing path adds Power at little cost in Contact | 0.20 |
+| `attack_direction` | a curve: pull side for Contact, the other way for Power, until it is late for both | 0.09 |
+
+`depth`, `reach` and `links` are 21 covariances between two fields, each within one hitter's own
+swings. They describe how a swing adapts instead of what it is on average. They lift the
+correlation with the other half's Swing runs from .34 to .42 (cross-validated by hitter) and from .34
+to .40 on a held-out 2026. No single one says much alone (.08 at most): they work as a set, so read a
+hitter's three totals and not the separate weights. They are not chasing in disguise. Rescaled to
+correlations, which removes how widely a hitter's contact points spread, they keep 87% of that gain.
+
+**How well it works**, for hitters the fit did not see:
+
+| correlation with the other half of the season | bat tracking alone | Swing+ | the hitter's own runs |
+|---|---|---|---|
+| Contact | .69 | .81 | .76 |
+| Power | .60 | .65 | .49 |
+| Swing | .40 | .56 | .42 |
+| Swing, a half of the next or last season | .34 | .50 | .38 |
+| Swing, 2026 with 2026 left out of the fit | .38 | .56 | .45 |
+
+| swings seen | 25 | 50 | 100 | 200 | 400 |
+|---|---|---|---|---|---|
+| bat tracking alone, predicting the other half | .32 | .36 | .39 | .40 | .42 |
+| Swing runs, predicting the other half | .17 | .23 | .30 | .36 | .44 |
+| average bat speed, predicting the other half | .26 | .29 | .30 | .31 | .33 |
+| bat tracking alone, against itself in the other half | .75 | .77 | .80 | .85 | .90 |
+
+Season to season, weighted by the harmonic mean of swings (1,548 pairs), it repeats at .82 (Contact
+.89, Power .90), against .80 for Swing+. It predicts next season's Swing runs at .52, against .66 for
+Swing+ and .54 for this season's runs.
+
+**Limits.**
+
+* It is steadier than Swing+ and knows less. Contact is worth about as much as Power, and bat
+  tracking cannot see a whiff. The standard error against a hitter's true swing value is about 15
+  points for a regular, though the grade itself moves only about 4 points on a new sample of swings.
+* 15 points is 0.78 runs per 100 swings here and 1.03 in Swing+, since each is scaled by its own
+  spread. The two correlate at .74.
+* `miss_distance` is left out because Savant fills it in only on whiffs, so having it gives the
+  result away. `hyper_speed` is batted-ball data.
+* Nothing is adjusted for the pitch. Taking the fields against what each pitch usually draws raises
+  Swing from .41 to .43 and lowers Contact from .69 to .68, but needs more than bat tracking.
+
+`swing_plus_bat_fit.py` refits it from `swing_plus.py --swings` files in about 10 seconds and prints
+the measurements.
+
 ## How it works
 
 Four chained models cover the pitch outcomes:
@@ -328,6 +395,8 @@ batted-ball results) are valued with linear weights.
 | `hitter_response.py` | hitter response values per pitch and per hitter |
 | `swing_plus.py`, `models/swing_plus.npz` | Swing+, Contact+ and Power+ |
 | `swing_plus_fit.py` | fits Swing+ and measures it |
+| `swing_plus_bat.py`, `models/swing_plus_bat.npz` | the same grades from bat tracking alone |
+| `swing_plus_bat_fit.py` | fits them and measures them |
 | `savant_swings.py` | Statcast Search exports in the scorer's format, with bat tracking |
 | `hitter_charts.py`, `assets/` | the contour maps, with the page's font (DM Sans, OFL) and wordmark |
 | `site/hitter-heatmaps/` | the blandalytics.com/hitter-heatmaps/ page, and `build.py`, which makes its data from `hitter_response.py`'s output (the data itself is not kept here) |

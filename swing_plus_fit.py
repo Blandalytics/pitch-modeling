@@ -50,12 +50,22 @@ def fit_context(s: pd.DataFrame, rows: int = 800_000) -> dict[str, lgb.Booster]:
     return out
 
 
-def penalties() -> np.ndarray:
-    """Second differences of neighboring coefficients (both ways on the surfaces), all traits."""
-    def rough(m):
-        D = np.diff(np.eye(m), 2, axis=0)
-        return D.T @ D
+def rough(m: int) -> np.ndarray:
+    """Second differences of neighboring coefficients."""
+    D = np.diff(np.eye(m), 2, axis=0)
+    return D.T @ D
 
+
+def stack(parts: dict[str, np.ndarray]) -> tuple[np.ndarray, dict[str, slice]]:
+    """The traits' penalties on one diagonal, and where each trait's coefficients are."""
+    at = np.cumsum([0, *map(len, parts.values())])
+    P, where = np.zeros((at[-1], at[-1])), {}
+    for (k, p), i, j in zip(parts.items(), at, at[1:]):
+        P[i:j, i:j], where[k] = p, slice(i, j)
+    return P, where
+
+
+def penalties() -> dict[str, np.ndarray]:
     def surface(a, b):
         return np.kron(rough(a), np.eye(b)) + np.kron(np.eye(a), rough(b)) + 3e-3 * np.eye(a * b)
 
@@ -63,23 +73,13 @@ def penalties() -> np.ndarray:
     parts = {k: rough(n + 2) + 1e-3 * np.eye(n + 2) for k, (_, n, _) in swp.CURVES.items()}
     parts |= {k: np.eye(1) * v for k, v in LINEAR.items()}
     parts |= {"ev_la": surface(ev, la), "la_spray": surface(la, spray)}
-    sizes = [len(parts[k]) for k in swp.TRAITS]
-    P, at = np.zeros((sum(sizes), sum(sizes))), np.cumsum([0, *sizes])
-    for k, a, b in zip(swp.TRAITS, at, at[1:]):
-        P[a:b, a:b] = parts[k]
-    return P
-
-
-def slices(parts: dict) -> dict[str, slice]:
-    at = np.cumsum([0, *(parts[k][1].shape[1] for k in swp.TRAITS)])
-    return {k: slice(a, b) for k, a, b in zip(swp.TRAITS, at, at[1:])}
+    return {k: parts[k] for k in swp.TRAITS}
 
 
 def unit_means(parts: dict, code: np.ndarray, n: int, rows: np.ndarray | None = None) -> np.ndarray:
     """Each unit's mean basis values, trait after trait. parts are already centered."""
     out = []
-    for k in swp.TRAITS:
-        ok, X = parts[k]
+    for ok, X in parts.values():
         c = code[ok]
         if rows is not None:
             r = rows[ok]
@@ -109,7 +109,7 @@ def fit_curves(X, Y, use, keep, P, lam=LAM):
 
 def trait_values(X, coef, at) -> np.ndarray:
     """(units, 2K): every trait's word on Contact, then on Power."""
-    return np.hstack([np.stack([X[:, at[k]] @ coef[at[k], q] for k in swp.TRAITS], 1) for q in (0, 1)])
+    return np.hstack([np.stack([X[:, a] @ coef[a, q] for a in at.values()], 1) for q in (0, 1)])
 
 
 def moments(V, Y, n, same, keep) -> dict[str, np.ndarray]:
@@ -154,156 +154,191 @@ def season_to_season(d: pd.DataFrame) -> dict:
 
 
 # ---- fit and measure -------------------------------------------------------------------------
+class Study:
+    """Half-seasons, their results, and grades for hitters the fit did not see. design(rows) gives
+    every half-season's trait averages, from all its swings or only the chosen rows."""
+
+    def __init__(self, s: pd.DataFrame, results: np.ndarray):
+        day = s[["season", "batter", "game_date"]].drop_duplicates().sort_values(["season", "batter", "game_date"])
+        day["half"] = day.groupby(["season", "batter"]).cumcount() % 2
+        half = s[["season", "batter", "game_date"]].merge(day, how="left")["half"].to_numpy()
+        g = s[swp.UNIT].assign(half=half).groupby([*swp.UNIT, "half"], sort=True)
+        self.code, self.U = g.ngroup().to_numpy(), g.size().rename("n").reset_index()
+        self.s, self.results = s, results
+        self.n, self.m = self.U["n"].to_numpy(float), len(self.U)
+        R = np.stack([np.bincount(self.code, x, self.m) for x in results.T], 1) / self.n[:, None]
+        self.Y, self.actual = R[:, :2], R[:, 2]
+        self.same, self.later = pairs(self.U, 0), pairs(self.U, 1)
+        self.fold = (self.U["batter"].to_numpy() * 7919 % 104729) % FOLDS
+        self.everyone = np.ones(self.m, bool)
+        print(f"{len(s):,} swings, {self.m:,} half-seasons, {len(self.same[0]) // 2:,} same-season pairs")
+
+    def setup(self, design, penalty: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        """Cross-fits the grades, then fits the finished coefficients and moments."""
+        self.design = design
+        self.X = design(None)
+        self.P, self.at = stack(penalty)
+        self.V, self.G, self.left, self.fits = self.crossfit(self.everyone)
+        coef = fit_curves(self.X, self.Y, (self.same, self.later), self.everyone, self.P)
+        return {f"coef_{k}": coef[a] for k, a in self.at.items()} | moments(
+            self.V, self.Y, self.n, self.same, self.everyone)  # fmt: skip
+
+    def crossfit(self, keep):
+        """Grades for every unit from hitters in other folds (and only the kept units)."""
+        X, Y, n, m, fold = self.X, self.Y, self.n, self.m, self.fold
+        V, G, left, fits = np.zeros((m, 2 * len(self.at))), np.zeros((m, 2)), np.zeros((m, 3)), {}
+        for k in range(FOLDS):
+            coef = fit_curves(X, Y, (self.same, self.later), keep & (fold != k), self.P)
+            fits[k] = [coef, None]
+            V[fold == k] = trait_values(X[fold == k], coef, self.at)
+        for k in range(FOLDS):
+            fits[k][1] = swp.Model.__new__(swp.Model)
+            fits[k][1].a = moments(V, Y, n, self.same, keep & (fold != k))
+            for i in np.flatnonzero(fold == k):
+                W, left[i] = fits[k][1].weights(n[i])
+                G[i] = V[i] @ W
+        return V, G, left, fits
+
+    def report(self, d: pd.DataFrame) -> dict:
+        """Every measurement; d has the finished hitter-seasons."""
+        G, Y, n, m, actual, code, left = self.G, self.Y, self.n, self.m, self.actual, self.code, self.left
+        rep, table = {}, {}
+        for label, (i, j, w) in (("other half of the season", self.same), ("a half of the next or last season", self.later)):
+            table[f"grade -> {label}"] = three(G, Y, i, j, w) | {"actual runs": corr(G[i].sum(1), actual[j], w)}
+            table[f"results -> {label}"] = three(Y, Y, i, j, w) | {"actual runs": corr(Y[i].sum(1), actual[j], w)}
+        i, j, w = self.same
+        table["grade, half against half"] = three(G, G, i, j, w)
+        z = (Y[j].sum(1) - G[i].sum(1)) ** 2
+        noise = np.average((Y[i].sum(1) - Y[j].sum(1)) ** 2, weights=1 / (1 / n[i] + 1 / n[j])) / np.average(
+            1 / n[i] + 1 / n[j], weights=1 / (1 / n[i] + 1 / n[j]))  # fmt: skip
+        rep["error_ratio"] = float(np.sqrt(np.average(z / (left[i, 2] + noise / n[j]), weights=w)))
+        rep["table"] = table
+        print(pd.DataFrame(table).T.round(3).to_string())
+        print(f"errors are {rep['error_ratio']:.2f} times the size the standard error says")
+        rep["season_to_season"] = yearly = season_to_season(d)
+        print(f"\nSeason to season, {yearly['pairs']:,} pairs weighted by the harmonic mean of swings\n" + pd.DataFrame(
+            {k: yearly[k] for k in ("with itself", "with next season's runs")}).round(3).to_string())  # fmt: skip
+
+        # by sample size: the first k swings of a half (random order) against the other half
+        s, rng = self.s, np.random.default_rng(0)
+        order = pd.Series(rng.random(len(s))).groupby(code).rank(method="first").to_numpy()
+        bat = {"bat speed": s["bat_speed"].to_numpy(float),
+               "exit velocity": s["launch_speed"].where(s["in_play"]).to_numpy(float)}  # fmt: skip
+        if "a_bat_speed" in s:
+            bat["bat speed"] = s["a_bat_speed"].to_numpy(float)
+        sizes = {}
+        for k in (25, 50, 100, 200, 400):
+            rows = order <= k
+            Xk, Gk = self.design(rows), np.zeros((m, 2))
+            for q, (cf, mod) in self.fits.items():
+                r = self.fold == q
+                Gk[r] = trait_values(Xk[r], cf, self.at) @ mod.weights(k)[0]
+            cnt = np.maximum(np.bincount(code[rows], minlength=m), 1)[:, None]
+            Yk = np.stack([np.bincount(code[rows], x[rows], m) for x in self.results[:, :2].T], 1) / cnt
+            r = (n[i] >= k) & (n[j] >= 100)
+            b = (n[i] >= k) & (n[j] >= k)
+            row = {"grade": three(Gk, Y, i[r], j[r], n[j][r]), "results": three(Yk, Y, i[r], j[r], n[j][r]),
+                   "grade repeats": three(Gk, Gk, i[b], j[b], np.ones(b.sum())),
+                   "results repeat": three(Yk, Yk, i[b], j[b], np.ones(b.sum()))}  # fmt: skip
+            for name, v in bat.items():
+                ok = rows & np.isfinite(v)
+                mean = np.bincount(code[ok], v[ok], m) / np.maximum(np.bincount(code[ok], minlength=m), 1)
+                row[name] = {"swing": corr(mean[i[r]], Y[j[r]].sum(1), n[j][r])}
+            sizes[k] = row
+        rep["by_swings"] = sizes
+        print("\nSwing by number of swings\n" + pd.DataFrame(
+            {k: {name: v["swing"] for name, v in row.items()} for k, row in sizes.items()}).round(3).to_string())  # fmt: skip
+
+        # the last season held out: context models aside, nothing has seen it, nor the hitters
+        year = self.U["season"].to_numpy()
+        last = year == year.max()
+        if not last.all():
+            _, H, _, _ = self.crossfit(~last)
+            hold = {}
+            for label, (i, j, w), r in (("half to half", self.same, last[self.same[0]]),
+                                        ("last season to this", self.later, last[self.later[1]])):  # fmt: skip
+                for name, Z in (("grade", H), ("results", Y)):
+                    hold[f"{name}, {label}"] = three(Z, Y, i[r], j[r], w[r]) | {
+                        "actual runs": corr(Z[i[r]].sum(1), actual[j[r]], w[r])}  # fmt: skip
+            rep["held_out"] = {"season": int(year.max()), "table": hold}
+            print(f"\nFitted without {year.max()}, tested on it\n" + pd.DataFrame(hold).T.round(3).to_string())
+        return rep
+
+
+def plus_scale(d: pd.DataFrame) -> dict[str, dict[str, float]]:
+    """Mean and SD of each value over hitter-seasons, weighted by swings and recency."""
+    w, out = (d["swings"] * 0.9 ** (d["season"].max() - d["season"])).to_numpy(float), {}
+    for seg in ("swing", *swp.SEGMENTS):
+        x = d[f"{seg}_runs"].to_numpy()
+        mean = np.average(x, weights=w)
+        out[seg] = {"mean": float(mean), "sd": float(np.sqrt(np.average((x - mean) ** 2, weights=w)))}
+    return out
+
+
+def finish(model_class, arrays: dict, meta: dict, raw: pd.DataFrame, out: Path) -> pd.DataFrame:
+    """Grades every hitter-season, sets the plus scale from them and writes the model."""
+    pack = lambda: np.frombuffer(json.dumps(meta).encode(), np.uint8)  # noqa: E731
+    model = model_class(arrays | {"meta": pack()})
+    units = model.grade(model.traits(raw))
+    d = model.combine(units.drop(columns=[c for c in units if c[:2] in ("c_", "p_")]))
+    meta["plus"] = plus_scale(d)
+    np.savez_compressed(out, **arrays | {"meta": pack()})
+    print(f"-> {out} ({out.stat().st_size / 1e6:.2f} MB)", json.dumps(meta["plus"]))
+    return d
+
+
+def centered_results(s: pd.DataFrame, seasons: list[int]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    """Contact, Power and actual runs over the season's average swing, and those averages."""
+    season = s["season"].to_numpy()
+    results = np.column_stack([s["contact"], s["power"].fillna(0), s["runs_over"]]).astype(float)
+    c = np.stack([results[season == y].mean(0) for y in seasons])
+    names = ("contact", "power", "runs_over")
+    return results - c[np.searchsorted(seasons, season)], {
+        f"center_result_{k}": c[:, [q]] for q, k in enumerate(names)}  # fmt: skip
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("swings", type=Path, nargs="+", help="swing_plus.py --swings files")
     ap.add_argument("--out", type=Path, default=swp.HERE / "models" / swp.MODEL)
     ap.add_argument("--report", type=Path, help="also write the measurements (.json)")
     a = ap.parse_args()
-    s = pd.concat([pd.read_parquet(f) for f in a.swings], ignore_index=True)
-    s = s[s["tracked"].to_numpy(bool)].reset_index(drop=True)
+    raw = pd.concat([pd.read_parquet(f) for f in a.swings], ignore_index=True)
+    s = raw[raw["tracked"].to_numpy(bool)].reset_index(drop=True)
     seasons = sorted(int(y) for y in s["season"].unique())
     season = s["season"].to_numpy()
     arrays = {"truth": np.eye(2)}
 
-    # 1. context, then each season centered on its own average
+    # context, then each season centered on its own average
     boosters = fit_context(s)
     arrays |= {f"context_{k}": np.frombuffer(b.model_to_string().encode(), np.uint8) for k, b in boosters.items()}
     blank = {f"knots_{k}": np.zeros(1) for k in swp.CURVES} | {f"coef_{k}": np.zeros((1, 2)) for k in swp.TRAITS}
     ball = s["in_play"].to_numpy(bool) & s[["launch_speed", "launch_angle", "spray_angle"]].notna().all(axis=1)
     rank = swp.EVRank.fit(*(s.loc[ball, c].to_numpy(float) for c in ("launch_speed", "launch_angle", "spray_angle")))
     arrays["ev_rank"] = rank.table
-    meta = np.frombuffer(b'{"seasons": []}', np.uint8)
-    s = swp.Model(arrays | blank | {"meta": meta}).adjust(s)
+    s = swp.Model(arrays | blank | {"meta": np.frombuffer(b'{"seasons": []}', np.uint8)}).adjust(s)
     for name, (column, knots, limits) in swp.CURVES.items():
         v = s[f"a_{name}"].to_numpy(float)
-        raw = s[column].to_numpy(float).clip(*limits)
-        print(f"{name}: the pitch explains {1 - np.nanvar(v) / np.nanvar(raw):.0%} of a swing's variance")
+        before = s[column].to_numpy(float).clip(*limits)
+        print(f"{name}: the pitch explains {1 - np.nanvar(v) / np.nanvar(before):.0%} of a swing's variance")
         c = np.array([[np.nanmean(v[season == y])] for y in seasons])
         s[f"a_{name}"] = v - c[np.searchsorted(seasons, season), 0]
         arrays[f"center_a_{name}"] = c
         arrays[f"knots_{name}"] = np.linspace(*np.nanpercentile(s[f"a_{name}"], [1, 99]), knots)
-    knots = {k: arrays[f"knots_{k}"] for k in swp.CURVES}
-    parts = swp.basis(s, knots, rank)
+    parts = swp.basis(s, {k: arrays[f"knots_{k}"] for k in swp.CURVES}, rank)
     for name, (ok, X) in parts.items():
         c = np.stack([X[season[ok] == y].mean(0, dtype=float) for y in seasons])
         arrays[f"center_{name}"] = c
         parts[name] = ok, X - c[np.searchsorted(seasons, season[ok])].astype(np.float32)
-    results = np.column_stack([s["contact"], s["power"].fillna(0), s["runs_over"]]).astype(float)
-    c = np.stack([results[season == y].mean(0) for y in seasons])
-    results -= c[np.searchsorted(seasons, season)]
-    for q, name in enumerate(("contact", "power", "runs_over")):
-        arrays[f"center_result_{name}"] = c[:, [q]]
+    results, centers = centered_results(s, seasons)
+    arrays |= centers
 
-    # 2. half-season units and their pairs
-    day = s[["season", "batter", "game_date"]].drop_duplicates().sort_values(["season", "batter", "game_date"])
-    day["half"] = day.groupby(["season", "batter"]).cumcount() % 2
-    s["half"] = s[["season", "batter", "game_date"]].merge(day, how="left")["half"].to_numpy()
-    g = s.groupby([*swp.UNIT, "half"], sort=True)
-    code, U = g.ngroup().to_numpy(), g.size().rename("n").reset_index()
-    n, m = U["n"].to_numpy(float), len(U)
-    R = np.stack([np.bincount(code, x, m) for x in results.T], 1) / n[:, None]
-    Y, actual = R[:, :2], R[:, 2]
-    X, P, at = unit_means(parts, code, m), penalties(), slices(parts)
-    same, later = pairs(U, 0), pairs(U, 1)
-    fold = (U["batter"].to_numpy() * 7919 % 104729) % FOLDS
-    print(f"{len(s):,} swings, {m:,} half-seasons, {len(same[0]) // 2:,} same-season pairs")
-
-    def crossfit(keep):
-        """Grades for every unit from hitters in other folds (and only the kept units)."""
-        V, G, fits = np.zeros((m, 2 * len(swp.TRAITS))), np.zeros((m, 2)), {}
-        left = np.zeros((m, 3))
-        for k in range(FOLDS):
-            coef = fit_curves(X, Y, (same, later), keep & (fold != k), P)
-            fits[k] = [coef, None]
-            V[fold == k] = trait_values(X[fold == k], coef, at)
-        for k in range(FOLDS):
-            fits[k][1] = swp.Model.__new__(swp.Model)
-            fits[k][1].a = moments(V, Y, n, same, keep & (fold != k))
-            for i in np.flatnonzero(fold == k):
-                W, left[i] = fits[k][1].weights(n[i])
-                G[i] = V[i] @ W
-        return V, G, left, fits
-
-    everyone = np.ones(m, bool)
-    V, G, left, fits = crossfit(everyone)
-    coef = fit_curves(X, Y, (same, later), everyone, P)
-    arrays |= {f"coef_{k}": coef[at[k]] for k in swp.TRAITS} | moments(V, Y, n, same, everyone)
-
-    # 3. the plus scale, from the finished model's hitter-seasons
-    meta = {"seasons": seasons, "plus": {}, "traits": swp.TRAITS, "swings": len(s)}
-    arrays["meta"] = np.frombuffer(json.dumps(meta).encode(), np.uint8)
-    model = swp.Model(arrays)
-    raw = pd.concat([pd.read_parquet(f) for f in a.swings], ignore_index=True)
-    units = model.grade(model.traits(raw))
-    d = model.combine(units.drop(columns=[c for c in units if c[:2] in ("c_", "p_")]))
-    w = (d["swings"] * 0.9 ** (seasons[-1] - d["season"])).to_numpy(float)
-    for seg in ("swing", *swp.SEGMENTS):
-        x = d[f"{seg}_runs"].to_numpy()
-        mean = np.average(x, weights=w)
-        meta["plus"][seg] = {"mean": float(mean), "sd": float(np.sqrt(np.average((x - mean) ** 2, weights=w)))}
-    arrays["meta"] = np.frombuffer(json.dumps(meta).encode(), np.uint8)
-    np.savez_compressed(a.out, **arrays)
-    print(f"-> {a.out} ({a.out.stat().st_size / 1e6:.1f} MB)", json.dumps(meta["plus"]))
-
-    # 4. measurements
-    rep = {}
-    table = {}
-    for label, (i, j, w) in (("other half of the season", same), ("a half of the next or last season", later)):
-        table[f"grade -> {label}"] = three(G, Y, i, j, w) | {"actual runs": corr(G[i].sum(1), actual[j], w)}
-        table[f"results -> {label}"] = three(Y, Y, i, j, w) | {"actual runs": corr(Y[i].sum(1), actual[j], w)}
-    i, j, w = same
-    table["grade, half against half"] = three(G, G, i, j, w)
-    U["contact"], U["power"], U["g_c"], U["g_p"] = *Y.T, *G.T
-    z = (Y[j].sum(1) - G[i].sum(1)) ** 2
-    noise = np.average((Y[i].sum(1) - Y[j].sum(1)) ** 2, weights=1 / (1 / n[i] + 1 / n[j])) / np.average(
-        1 / n[i] + 1 / n[j], weights=1 / (1 / n[i] + 1 / n[j]))  # fmt: skip
-    rep["error_ratio"] = float(np.sqrt(np.average(z / (left[i, 2] + noise / n[j]), weights=w)))
-    rep["table"] = table
-    print(pd.DataFrame(table).T.round(3).to_string())
-    print(f"errors are {rep['error_ratio']:.2f} times the size the standard error says")
-    rep["season_to_season"] = yearly = season_to_season(d)
-    print(f"\nSeason to season, {yearly['pairs']:,} pairs weighted by the harmonic mean of swings\n" + pd.DataFrame(
-        {k: yearly[k] for k in ("with itself", "with next season's runs")}).round(3).to_string())  # fmt: skip
-
-    # by sample size: the first k swings of a half (random order) against the other half
-    rng = np.random.default_rng(0)
-    order = pd.Series(rng.random(len(s))).groupby(code).rank(method="first").to_numpy()
-    bat = {"bat speed": s["a_bat_speed"].to_numpy(float), "exit velocity": s["launch_speed"].where(s["in_play"]).to_numpy(float)}
-    sizes = {}
-    for k in (25, 50, 100, 200, 400):
-        rows = order <= k
-        Xk, Gk = unit_means(parts, code, m, rows), np.zeros((m, 2))
-        for q, (cf, mod) in fits.items():
-            Gk[fold == q] = trait_values(Xk[fold == q], cf, at) @ mod.weights(k)[0]
-        cnt = np.maximum(np.bincount(code[rows], minlength=m), 1)[:, None]
-        Yk = np.stack([np.bincount(code[rows], x[rows], m) for x in results[:, :2].T], 1) / cnt
-        r = (n[i] >= k) & (n[j] >= 100)
-        b = (n[i] >= k) & (n[j] >= k)
-        row = {"grade": three(Gk, Y, i[r], j[r], n[j][r]), "results": three(Yk, Y, i[r], j[r], n[j][r]),
-               "grade repeats": three(Gk, Gk, i[b], j[b], np.ones(b.sum())),
-               "results repeat": three(Yk, Yk, i[b], j[b], np.ones(b.sum()))}  # fmt: skip
-        for name, v in bat.items():
-            ok = rows & np.isfinite(v)
-            mean = np.bincount(code[ok], v[ok], m) / np.maximum(np.bincount(code[ok], minlength=m), 1)
-            row[name] = {"swing": corr(mean[i[r]], Y[j[r]].sum(1), n[j][r])}
-        sizes[k] = row
-    rep["by_swings"] = sizes
-    print("\nSwing by number of swings\n" + pd.DataFrame(
-        {k: {name: v["swing"] for name, v in row.items()} for k, row in sizes.items()}).round(3).to_string())  # fmt: skip
-
-    # the last season held out: context models aside, nothing has seen it, nor the hitters
-    last = U["season"].to_numpy() == seasons[-1]
-    if len(seasons) > 1:
-        _, H, _, _ = crossfit(~last)
-        hold = {}
-        for label, (i, j, w), r in (("half to half", same, last[same[0]]), ("last season to this", later, last[later[1]])):
-            hold[f"grade, {label}"] = three(H, Y, i[r], j[r], w[r]) | {"actual runs": corr(H[i[r]].sum(1), actual[j[r]], w[r])}
-            hold[f"results, {label}"] = three(Y, Y, i[r], j[r], w[r]) | {"actual runs": corr(Y[i[r]].sum(1), actual[j[r]], w[r])}
-        rep["held_out"] = {"season": seasons[-1], "table": hold}
-        print(f"\nFitted without {seasons[-1]}, tested on it\n" + pd.DataFrame(hold).T.round(3).to_string())
+    study = Study(s, results)
+    arrays |= study.setup(lambda rows: unit_means(parts, study.code, study.m, rows), penalties())
+    d = finish(swp.Model, arrays, {"seasons": seasons, "traits": swp.TRAITS, "swings": len(s)}, raw, a.out)
+    report = study.report(d)
     if a.report:
-        a.report.write_text(json.dumps(rep, indent=1))
+        a.report.write_text(json.dumps(report, indent=1))
 
 
 if __name__ == "__main__":
