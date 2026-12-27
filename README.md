@@ -338,6 +338,10 @@ power_runs   = chance of a ball in play * (what the batted-ball model says it is
 swing_runs   = contact_runs + power_runs           per 100 swings, over the league's average in the context
 ```
 
+**HR Power+** is the home run part of Power. The chances of a ball in play add to one, so Power is a sum over
+what it could become, and `hr_power_runs` is one term of it: the chance of a ball in play that is a home run,
+times what a home run is worth over that context's average ball in play, less the league's.
+
 Every run of a grade belongs to one part (`contact_from_bat_speed` and so on), averaged over the orders in
 which the four could be put in. 100 is the season's average swing and 15 points is one standard deviation
 between hitter-seasons, as for Stuff+, so single swings range much wider: the middle 80% run from 13
@@ -386,6 +390,18 @@ of hitters and with 95% intervals from resampling them:
 | next season's Contact runs over context | .636 | .595 | -.041 (-.056 to -.027) |
 | next season's Power runs over context | .598 | .594 | -.004 (-.013 to +.005) |
 | a swing's own runs over context | .135 | .157 | +.022 |
+
+HR Power+ against home runs per swing over context:
+
+| correlation of this season's | home runs next season | with itself |
+|---|---|---|
+| HR Power+ | .60 | .84 |
+| Power+ | .52 | .90 |
+| home runs per swing over context | .53 | .53 |
+| average bat speed | .51 | .91 |
+
+Its average agrees with itself at r = .5 after about 17 swings. Among regulars it follows Power+ at .86. They
+part where the rest of Power does: singles and doubles the other way raise only Power+.
 
 **What the grade means for one swing.** Tenths of all swings by grade, for hitters the fit did not see:
 

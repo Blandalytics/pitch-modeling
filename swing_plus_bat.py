@@ -30,6 +30,11 @@ table Stuff+ uses), per 100 swings and over the league's average swing in the sa
     power_runs   = chance of a ball in play * (what the batted-ball model says it is worth - that average)
     swing_runs   = contact_runs + power_runs
 
+HR Power+ is the home run share of Power. A ball in play's chances add to one, so Power is a sum over
+what it could become, and this is the last term of it:
+
+    hr_power_runs = chance of a ball in play * chance it is a home run * (a home run - that average)
+
 Every run of a swing's grade belongs to one part ({contact,power}_from_<part>): what the part adds,
 averaged over the orders in which the four could be put in (Shapley values).
 
@@ -77,7 +82,7 @@ SEGMENTS = ("contact", "power")
 SWINGS = ["S", "W", "F", "T", "X"]  # call codes: whiffs, fouls, foul tips, balls in play
 ID = ["season", "game_date", "game_pk", "at_bat_index", "pitch_number", "batter", "batter_name",
       "bat_team", "stand"]  # fmt: skip
-PLUS = {"swing": "Swing+", "contact": "Contact+", "power": "Power+"}
+PLUS = {"swing": "Swing+", "contact": "Contact+", "power": "Power+", "hr_power": "HR Power+"}
 
 
 def swings(raw: pd.DataFrame) -> pd.DataFrame:
@@ -147,6 +152,11 @@ def value(contact: np.ndarray, batted: np.ndarray, price: np.ndarray, average) -
                             contact[:, 2] * (ball - average)])  # fmt: skip
 
 
+def home_runs(contact: np.ndarray, batted: np.ndarray, price: np.ndarray, average) -> np.ndarray:
+    """(swings,): the part of Power in value() that home runs bring."""
+    return contact[:, 2] * batted[:, -1] * (price[:, -1] - average)
+
+
 def shapley(run, n: int) -> np.ndarray:
     """What each of n parts adds to run(which parts are in), averaged over every order of adding them."""
     runs = {on: run(on) for on in product((False, True), repeat=n)}
@@ -199,9 +209,10 @@ class Model:
         names = [f"p_{o}" for outcomes in MODELS.values() for o in outcomes]
         return pd.DataFrame(np.concatenate(out), columns=names, index=s.index)
 
-    def parts(self, s: pd.DataFrame) -> np.ndarray:
-        """(swings, parts, Contact and Power) in runs per 100 swings, over the league in that context."""
-        out = np.empty((len(s), len(PARTS), 2))
+    def parts(self, s: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+        """(swings, parts, Contact and Power) in runs per 100 swings, over the league in that context,
+        and (swings,) the home run share of Power."""
+        out, homers = np.empty((len(s), len(PARTS), 2)), np.empty(len(s))
         for r in chunks(len(s)):
             W = context(s.iloc[r], self.meta["seasons"])
             league, parts = self.odds(s.iloc[r], W)
@@ -211,7 +222,9 @@ class Model:
                 return value(*chances(league + parts[:, list(on)].sum(axis=1)), price, average)
 
             out[r] = shapley(run, len(PARTS)) - np.einsum("ij,jkq->ikq", W, self.a["league_runs"], optimize=True)
-        return out
+            swing, usual = (home_runs(*chances(z), price, average) for z in (league + parts.sum(axis=1), league))
+            homers[r] = swing - usual - W @ self.a["league_homers"]
+        return out, homers
 
     def level(self, season: int, runs: np.ndarray) -> np.ndarray:
         """The league's average by part that still has to come off: a season the fit did not have, with
@@ -221,17 +234,19 @@ class Model:
 
     def grade(self, s: pd.DataFrame, probs: bool = False) -> pd.DataFrame:
         """One row per swing with bat tracking (the index is kept): runs per 100 swings in total,
-        by segment and by part, and Swing+, Contact+ and Power+. probs adds both models' chances."""
+        by segment and by part, and Swing+, Contact+, Power+ and HR Power+. probs adds both models' chances."""
         s = s[tracked(s)]
         out = s[[c for c in dict.fromkeys((*ID, *FIELDS, *CONTEXT)) if c in s]].copy()
         season = s["season"].to_numpy(int)
-        by_part = self.parts(s)
+        by_part, homers = self.parts(s)
         for y in np.unique(season):
             r = season == y
             by_part[r] -= self.level(y, by_part[r])
+            homers[r] -= self.level(y, homers[r])
         for q, seg in enumerate(SEGMENTS):
             out[f"{seg}_runs"] = by_part[:, :, q].sum(axis=1)
         out["swing_runs"] = out["contact_runs"] + out["power_runs"]
+        out["hr_power_runs"] = homers
         for q, seg in enumerate(SEGMENTS):
             for k, part in enumerate(PARTS):
                 out[f"{seg}_from_{part}"] = by_part[:, k, q]
@@ -280,7 +295,7 @@ def main() -> None:
             table.to_parquet(path, index=False) if path.suffix == ".parquet" else table.to_csv(
                 path, index=False, encoding="utf-8-sig")  # fmt: skip
     print(f"{len(s):,} swings, {len(graded):,} graded, {len(d):,} hitter-seasons")
-    show = ["season", "name", "team", "bats", "swings", "Swing+", "Contact+", "Power+", "swing_runs"]
+    show = ["season", "name", "team", "bats", "swings", "Swing+", "Contact+", "Power+", "HR Power+", "swing_runs"]
     regulars = d[d["swings"] >= d["swings"].max() / 3]
     print(regulars.nlargest(15, "Swing+")[show].round(1).to_string(index=False))
 

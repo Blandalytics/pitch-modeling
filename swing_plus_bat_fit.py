@@ -310,17 +310,19 @@ def main() -> None:
     def priced(odds):
         contact, batted = bat.chances(odds)
         average = league.at(league.fit((batted * price[:, 2:]).sum(axis=1), contact[:, 2]))
-        return league.over(bat.value(contact, batted, price, average))
+        V = np.column_stack([f(contact, batted, price, average) for f in (bat.value, bat.home_runs)])
+        return np.split(league.over(V), [2], axis=1)  # Contact and Power, and the home run share of Power
 
     everyone = np.concatenate([np.hstack(bat.chances(sum_odds(arrays, X[r], league.W[r], count[r])))
                                for r in bat.chunks(n)])  # fmt: skip
     arrays["league_ball"] = league.fit((everyone[:, 3:] * price[:, 2:]).sum(axis=1), everyone[:, 2])
     arrays["league_runs"] = np.zeros((league.W.shape[1], len(bat.PARTS), 2))
+    arrays["league_homers"] = np.zeros(league.W.shape[1])
     meta = {"seasons": seasons, "fields": bat.FIELDS, "swings": n,
             "plus": {k: {"mean": 0.0, "sd": 1.0} for k in bat.PLUS}}  # fmt: skip
     pack = lambda: {k: v if v.dtype.kind == "i" else v.astype(np.float32) for k, v in arrays.items()} | {  # noqa: E731
         "meta": np.frombuffer(json.dumps(meta).encode(), np.uint8)}
-    arrays["league_runs"] = league.fit(bat.Model(pack()).parts(s))
+    arrays["league_runs"], arrays["league_homers"] = map(league.fit, bat.Model(pack()).parts(s))
     d = bat.hitters(bat.Model(pack()).grade(s))
     v = (d["swings"] * 0.9 ** (last - d["season"])).to_numpy(float)
     for k in bat.PLUS:
@@ -339,7 +341,7 @@ def main() -> None:
 
     rep, frame = {"pairs": len(o)}, lambda t: pd.DataFrame(t).T.round(3).to_string()  # noqa: E731
     total = lambda Z: Z.sum(1)  # noqa: E731
-    each, RH, year = priced(odds["unseen hitters"]), means(R, who, len(H)), o["season"].to_numpy()
+    (each, homers), RH, year = priced(odds["unseen hitters"]), means(R, who, len(H)), o["season"].to_numpy()
     names = {"grade": means(each, who, len(H))} | {k: RH[:, c] for k, c in cols.items()}
 
     def next_season(Z, target, rows=slice(None)):
@@ -379,6 +381,14 @@ def main() -> None:
     print("\nNext season's Contact and Power over context\n" + frame(rep["segments_next_season"]))
     print("\nWith itself next season\n" + frame(rep["itself_next_season"]))
 
+    # the home run share of Power, against home runs per swing over context
+    HB = means(np.column_stack([homers, league.over((outcome == len(bat.OUTCOMES) - 1).astype(float))]), who, len(H))
+    rep["home_runs"] = {k: {"home runs next season": corr(x[this], HB[after, 1], both),
+                            "itself next season": corr(x[this], x[after], both)} for k, x in {
+        "home run share of Power": HB[:, 0], "Power": names["grade"][:, 1], "home runs": HB[:, 1],
+        "bat speed": RH[:, 5]}.items()}  # fmt: skip
+    print("\nNext season's home runs per swing over context\n" + frame(rep["home_runs"]))
+
     # one swing at a time
     seg = {"contact": (each[:, 0], runs[:, 0]), "power": (each[:, 1], runs[:, 1]), "swing": (total(each), total(runs))}
     rep["swing"] = {"correlation with its own result": {k: corr(*x, np.ones(n)) for k, x in seg.items()},
@@ -397,8 +407,8 @@ def main() -> None:
     g = s[["season", "batter", "stand"]].assign(half=half).groupby(["season", "batter", "stand", "half"], sort=True)
     code, U = g.ngroup().to_numpy(), g.size().rename("n").reset_index()
     size, m = U["n"].to_numpy(float), len(U)
-    V = np.column_stack([R, each])
-    halves = cols | {"grade": slice(6, 8)}
+    V = np.column_stack([R, each, homers])
+    halves = cols | {"grade": slice(6, 8), "home run share of Power": slice(8, 9)}
     F, (i, j, w) = means(V, code, m), pairs(U, 0)
     truth = total(F[:, :2])
     rep["other_half"] = {k: corr(total(F[:, c])[i], truth[j], w) for k, c in halves.items()}
@@ -422,7 +432,7 @@ def main() -> None:
         rep["by_swings"], index=SIZES).T.round(3).to_string())  # fmt: skip
 
     # the last season held out
-    held = {"grade": means(priced(odds["unseen season"]), who, len(H))} | dict(list(names.items())[1:])
+    held = {"grade": means(priced(odds["unseen season"])[0], who, len(H))} | dict(list(names.items())[1:])
     rep["held_out"] = {t: {k: next_season(Z, t, year + 1 == last) for k, Z in held.items()} for t in rep["next_season"]}
     print(f"\nFitted without {last}, predicting it\n" + frame(rep["held_out"]))
     if a.report:
