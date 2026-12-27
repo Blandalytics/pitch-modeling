@@ -2,17 +2,22 @@
 
     python swing_plus_bat_fit.py swings_2023.parquet swings_2024.parquet ...
 
-The files are swing_plus.py --swings files: their Process Contact and Power are the targets.
+The files are swing_plus.py --swings files, and the seasons in them should follow one another.
 
-One set of curves has to do two jobs, and the loss is nine parts the first to one part the second:
+The aim is a grade whose average predicts a hitter's OBSERVED runs on swings next season (Savant's
+change in run expectancy). One season of those is mostly noise and there are few hitters, so the fit
+leans on the swings as well. The loss is nine parts the first to one part the second:
 
-    the swing     its grade against that swing's own Contact and Power
-    the hitter    the average grade of their swings in a half-season against the Contact and Power
-                  of their OTHER swings (the other half, and the next and last season's halves)
+    the swing     its grade against that swing's own Process Contact and Power
+    the hitter    the average grade of a hitter's season against their observed runs per swing in
+                  the season after it, and in the season before it
 
-The first keeps a swing's grade equal to what swings like it were worth. The second keeps the curves
-from reading what the pitch did to a swing as the hitter's skill, which matters most for Contact.
-More weight on it ranks hitters hardly any better and drifts away from what single swings return.
+More weight on the hitter predicts new hitters no better and drifts from what single swings return.
+Observed runs as the first target predict next season's observed runs worse than Process does: one
+swing's result is mostly luck, which Process has already taken out.
+
+Everything reported is for hitters the fit did not see (10 folds of hitters), and the last table is
+for a season it did not see either. Seasons are weighted by the harmonic mean of their swings.
 """
 
 from __future__ import annotations
@@ -26,53 +31,88 @@ import pandas as pd
 
 import swing_plus_bat as bat
 from swing_plus import spline
-from swing_plus_fit import FOLDS, corr, pairs, season_to_season, three
+from swing_plus_fit import FOLDS, corr, pairs, three
 
-KNOTS = 13
+KNOTS = {"bat_speed": 7, "attack_angle": 7, "attack_direction": 13, "tilt": 7, "intercept_x": 7}
 HITTER = 0.1  # the hitter's share of the loss
-LAM = 1e-5  # curve smoothing
+LAM = 0.01  # smoothing, against the average squared basis value
 DRAWS = 10  # random samples behind each small-sample number
+SIZES = (25, 50, 100, 200, 400)
+
+
+def penalty() -> np.ndarray:
+    """Second differences of neighboring coefficients, both ways on the surfaces."""
+    def rough(m):
+        D = np.diff(np.eye(m), 2, axis=0)
+        return D.T @ D
+
+    blocks = []
+    for fields in bat.PARTS.values():
+        a, *b = (KNOTS[f] + 2 for f in fields)
+        blocks.append(np.kron(rough(a), np.eye(b[0])) + np.kron(np.eye(a), rough(b[0])) + 1e-2 * np.eye(a * b[0])
+                      if b else rough(a) + 1e-3 * np.eye(a))  # fmt: skip
+    at = np.cumsum([0, *map(len, blocks)])
+    P = np.zeros((at[-1], at[-1]))
+    for block, i, j in zip(blocks, at, at[1:]):
+        P[i:j, i:j] = block
+    return P
 
 
 class Sums:
-    """Least-squares sums per fold of hitters, so that any subset can be fitted at once."""
+    """Least-squares sums per group of rows, so that any set of groups can be fitted at once."""
 
-    def __init__(self, X, Y, w, fold):
-        w = np.ones(len(X)) if w is None else w
-        cut = [fold == k for k in range(FOLDS)]
-        self.xx = np.stack([(X[r].T * w[r]) @ X[r] for r in cut])
-        self.xy = np.stack([(X[r].T * w[r]) @ Y[r] for r in cut])
-        self.yy = np.stack([w[r] @ Y[r] ** 2 for r in cut])
-        self.w = np.array([w[r].sum() for r in cut])
+    def __init__(self, X, Y, w, group, groups):
+        rows = [np.flatnonzero(group == k) for k in range(groups)]
+        weighted = lambda r: X[r].T if w is None else X[r].T * w[r]  # noqa: E731
+        self.xx = np.stack([(weighted(r) @ X[r]).astype(float) for r in rows])
+        self.xy = np.stack([weighted(r) @ Y[r] for r in rows])
+        self.yy = np.array([((Y[r] ** 2).sum(1) * (1 if w is None else w[r])).sum() for r in rows])
 
-    def scaled(self, keep, q):
-        """The sums over the kept folds, for a loss of 1 when nothing is explained."""
-        total = self.yy[keep, q].sum()
-        return self.xx[keep].sum(0) / total, self.xy[keep, :, q].sum(0) / total
+    def scaled(self, keep):
+        """The sums over the kept groups, for a loss of 1 when nothing is explained."""
+        total = self.yy[keep].sum()
+        return self.xx[keep].sum(0) / total, self.xy[keep].sum(0) / total
 
 
 def solve(swing: Sums, hitter: Sums, keep, share=HITTER) -> np.ndarray:
-    m = KNOTS + 2
-    D = np.diff(np.eye(m), 2, axis=0)
-    P = np.kron(np.eye(len(bat.FIELDS)), D.T @ D + 1e-3 * np.eye(m))
-    out = []
-    for q in (0, 1):
-        a, b = swing.scaled(keep, q)
-        c, d = hitter.scaled(keep, q)
-        out.append(np.linalg.solve((1 - share) * a + share * c + LAM * P, (1 - share) * b + share * d))
-    return np.stack(out, 1)
+    """Contact and Power share one scale, so that their sum is itself the best fit to the total."""
+    (a, b), (c, d) = swing.scaled(keep), hitter.scaled(keep)
+    A = (1 - share) * a + share * c
+    return np.linalg.solve(A + LAM * np.trace(A) / len(A) * penalty(), (1 - share) * b + share * d)
 
 
-def slope(x, y, w=None) -> float:
+def split(coef: np.ndarray, tilt: np.ndarray) -> dict[str, np.ndarray]:
+    """The solution by part. Both surfaces hold the direction, so what the tilt surface says of a
+    direction over all tilts moves to the direction's: the bases sum to 1, so the grade is the same."""
+    out, at = {}, 0
+    for part, fields in bat.PARTS.items():
+        shape = [KNOTS[f] + 2 for f in fields]
+        out[part] = coef[at:at + np.prod(shape)].reshape(*shape, 2)  # fmt: skip
+        at += np.prod(shape)
+    direction = np.einsum("abq,b->aq", out["tilt"], tilt)[:, None]
+    out["attack_direction"] = out["attack_direction"] + direction
+    out["tilt"] = out["tilt"] - direction
+    return out
+
+
+def observed_parts(s: pd.DataFrame) -> np.ndarray:
+    """Observed runs split as Process splits them: a ball in play is worth its count's average ball
+    in play to Contact, and the rest of what it did is Power."""
+    runs, ball = s["observed"].to_numpy(float), s["in_play"].to_numpy(bool)
+    average = pd.Series(np.where(ball, runs, np.nan)).groupby([s["season"], s["balls"], s["strikes"]]).transform("mean")
+    contact = np.where(ball, average, runs)
+    return np.column_stack([contact, runs - contact])
+
+
+def slope(x, y) -> float:
     """Runs of result per run of grade: 1 is an honest scale."""
-    w = np.ones(len(x)) if w is None else w
-    x, y = x - np.average(x, weights=w), y - np.average(y, weights=w)
-    return float((w * x * y).sum() / (w * x * x).sum())
+    x, y = x - x.mean(), y - y.mean()
+    return float((x * y).sum() / (x * x).sum())
 
 
-def tenths(grade: np.ndarray, s: pd.DataFrame, runs: np.ndarray) -> list[dict]:
+def tenths(grade: np.ndarray, s: pd.DataFrame, runs: np.ndarray, observed: np.ndarray) -> list[dict]:
     """What happened on the worst tenth of swings by grade, and so on up to the best."""
-    t = pd.DataFrame({"tenth": pd.qcut(grade, 10, labels=False), "grade": grade, "runs": runs,
+    t = pd.DataFrame({"tenth": pd.qcut(grade, 10, labels=False), "grade": grade, "runs": runs, "observed": observed,
                       "whiffs": s["outcome"].eq("swinging_strike").to_numpy(float),
                       "exit velocity": s["launch_speed"].where(s["in_play"]).to_numpy(float)})  # fmt: skip
     return t.groupby("tenth").mean().round(4).to_dict("records")
@@ -85,51 +125,57 @@ def main() -> None:
     ap.add_argument("--report", type=Path, help="also write the measurements (.json)")
     a = ap.parse_args()
     s = pd.concat([pd.read_parquet(f) for f in a.swings], ignore_index=True)
-    s = s[bat.tracked(s)].reset_index(drop=True)
+    s = s[bat.tracked(s) & s["observed"].notna().to_numpy(bool)].reset_index(drop=True)
     season = s["season"].to_numpy(int)
     seasons = sorted(int(y) for y in np.unique(season))
     at = np.searchsorted(seasons, season)
 
     # each swing's basis and results, over its season's average swing
-    knots = np.stack([np.linspace(*np.nanpercentile(s[f], [0.5, 99.5]), KNOTS) for f in bat.FIELDS])
-    X = np.hstack([spline(s[f].to_numpy(float), k) for f, k in zip(bat.FIELDS, knots)])
-    center = np.stack([X[season == y].mean(0, dtype=float) for y in seasons])
-    X -= center[at].astype(np.float32)
-    R = np.column_stack([s["contact"], s["power"].fillna(0), s["runs_over"]]).astype(float)
-    R -= np.stack([R[season == y].mean(0) for y in seasons])[at]
+    knots = {f: np.linspace(*np.nanpercentile(s[f], [0.5, 99.5]), KNOTS[f]) for f in bat.FIELDS}
+    basis = {f: spline(s[f].to_numpy(float), knots[f]) for f in bat.FIELDS}
+    X = np.hstack([basis[f[0]] if len(f) == 1 else np.einsum("ia,ib->iab", basis[f[0]], basis[f[1]]).reshape(len(s), -1)
+                   for f in bat.PARTS.values()])  # fmt: skip
+    R = np.column_stack([s["contact"], s["power"].fillna(0), observed_parts(s)]).astype(float)
+    for y in seasons:
+        r = np.flatnonzero(season == y)
+        X[r] -= X[r].mean(0, dtype=float).astype(np.float32)
+        R[r] -= R[r].mean(0)
+    PROCESS, OBSERVED = slice(0, 2), slice(2, 4)
 
-    # half-seasons by odd and even game day, and their pairs
-    day = s[["season", "batter", "game_date"]].drop_duplicates().sort_values(["season", "batter", "game_date"])
-    day["half"] = day.groupby(["season", "batter"]).cumcount() % 2
-    half = s[["season", "batter", "game_date"]].merge(day, how="left")["half"]
-    g = s[["season", "batter", "stand"]].assign(half=half).groupby(["season", "batter", "stand", "half"], sort=True)
-    code, U = g.ngroup().to_numpy(), g.size().rename("n").reset_index()
-    n, m, year = U["n"].to_numpy(float), len(U), U["season"].to_numpy()
-
-    def means(V, rows=slice(None)):
+    def means(V, code, m, rows=slice(None)):
         c = code[rows]
         count = np.maximum(np.bincount(c, minlength=m), 1)
-        return np.stack([np.bincount(c, v, m) for v in V[rows].T], 1) / count[:, None]
+        return np.stack([np.bincount(c, v[rows], m) for v in V.T], 1) / count[:, None]
 
-    XU, YU = means(X), means(R)
-    Y, actual = YU[:, :2], YU[:, 2]
-    same, later = pairs(U, 0), pairs(U, 1)
-    i, j, w = (np.concatenate(p) for p in zip(same, later))
-    fold = (U["batter"].to_numpy() * 7919 % 104729) % FOLDS
-    print(f"{len(s):,} swings, {m:,} half-seasons, {len(same[0]) // 2:,} same-season pairs")
+    # hitter-seasons, each beside the next, and the fit
+    g = s.groupby(["season", "batter"], sort=True)
+    who, H = g.ngroup().to_numpy(), g.size().rename("n").reset_index()
+    XH, RH = means(X, who, len(H)), means(R, who, len(H))
+    o = H.reset_index()
+    o = o.merge(o.assign(season=o["season"] - 1), on=["season", "batter"], suffixes=("", "_next"))
+    this, after = o["index"].to_numpy(), o["index_next"].to_numpy()
+    both = (2 / (1 / o["n"] + 1 / o["n_next"])).to_numpy()
+    print(f"{len(s):,} swings, {len(H):,} hitter-seasons, {len(o):,} of them with a next one")
 
-    swing, hitter = Sums(X, R[:, :2], None, fold[code]), Sums(XU[i], Y[j], w, fold[i])
-    coef = solve(swing, hitter, np.arange(FOLDS))
-    arrays = {"knots": knots, "center": center.reshape(len(seasons), len(bat.FIELDS), -1),
-              "coef": coef.reshape(len(bat.FIELDS), -1, 2)}  # fmt: skip
-    meta = {"seasons": seasons, "fields": bat.FIELDS, "swings": len(s),
+    # groups: the hitter's fold, and whether the last season is in it
+    fold_of = lambda batter: (batter.to_numpy() * 7919 % 104729) % FOLDS  # noqa: E731
+    fold, last = fold_of(s["batter"]), seasons[-1]
+    i, j, w = np.r_[this, after], np.r_[after, this], np.r_[both, both]
+    late = np.tile(o["season"].to_numpy() + 1 == last, 2)
+    swing = Sums(X, R[:, PROCESS], None, fold + FOLDS * (season == last), 2 * FOLDS)
+    hitter = Sums(XH[i], RH[j][:, OBSERVED], w, fold_of(H["batter"])[i] + FOLDS * late, 2 * FOLDS)
+    every, early = np.ones(2 * FOLDS, bool), np.arange(2 * FOLDS) < FOLDS
+    parts = split(solve(swing, hitter, every), basis["tilt"].mean(0, dtype=float))
+
+    arrays = {f"knots_{f}": k for f, k in knots.items()} | {f"coef_{k}": c for k, c in parts.items()}
+    meta = {"seasons": seasons, "fields": bat.FIELDS, "parts": list(bat.PARTS), "swings": len(s),
             "plus": {k: {"mean": 0.0, "sd": 1.0} for k in bat.PLUS}}  # fmt: skip
     pack = lambda: arrays | {"meta": np.frombuffer(json.dumps(meta).encode(), np.uint8)}  # noqa: E731
-    graded = bat.Model(pack()).grade(s).assign(result_contact=R[:, 0], result_power=R[:, 1])
+    raw = bat.Model(pack()).raw(s)
+    arrays["center"] = np.stack([raw[season == y].mean(0) for y in seasons])
+    graded = bat.Model(pack()).grade(s)
     d = bat.hitters(graded)
-    d[["result_contact", "result_power"]] = graded.groupby(["season", "batter"])[
-        ["result_contact", "result_power"]].mean().to_numpy()  # fmt: skip
-    v = (d["swings"] * 0.9 ** (seasons[-1] - d["season"])).to_numpy(float)
+    v = (d["swings"] * 0.9 ** (last - d["season"])).to_numpy(float)
     for k in bat.PLUS:
         x = d[f"{k}_runs"].to_numpy()
         mean = np.average(x, weights=v)
@@ -137,79 +183,95 @@ def main() -> None:
     np.savez_compressed(a.out, **pack())
     print(f"-> {a.out} ({a.out.stat().st_size / 1e3:.0f} KB)", json.dumps(meta["plus"]))
 
-    # ---- measurements: every hitter graded by curves fitted to other hitters
-    def crossfit(swing, hitter, share=HITTER):
-        C = np.stack([solve(swing, hitter, np.arange(FOLDS) != k, share) for k in range(FOLDS)])
-        return np.einsum("ij,ijq->iq", XU, C[fold]), C
+    # ---- measurements: every hitter graded by a fit to other hitters
+    def crossfit(keep=every, share=HITTER):
+        others = lambda k: np.arange(2 * FOLDS) % FOLDS != k  # noqa: E731
+        return np.stack([solve(swing, hitter, keep & others(k), share) for k in range(FOLDS)])
 
-    def against(Z, rows=lambda p: slice(None)):
-        out = {}
-        for label, p in (("other half", same), ("next or last season", later)):
-            i, j, w = (q[rows(p)] for q in p)
-            out[label] = three(Z, Y, i, j, w) | {"actual runs": corr(Z[i].sum(1), actual[j], w)}
+    def grade(C, Z, folds):
+        out = np.empty((len(Z), 2))
+        for k in range(FOLDS):
+            out[folds == k] = Z[folds == k] @ C[k]
         return out
 
     rep, frame = {}, lambda t: pd.DataFrame(t).T.round(3).to_string()  # noqa: E731
-    G, C = crossfit(swing, hitter)
-    table = {f"{name} -> {k}": v for name, Z in (("grade", G), ("results", Y)) for k, v in against(Z).items()}
-    i, j, w = same
-    table["grade, half against half"] = three(G, G, i, j, w)
-    rep["table"] = table
-    print(frame(table))
+    C = crossfit()
+    each, speed = grade(C, X, fold), s["bat_speed"].to_numpy(float)
+    G, SH = grade(C, XH, fold_of(H["batter"])), means(speed[:, None], who, len(H))
+    total = lambda Z: Z.sum(1)  # noqa: E731
 
-    each = np.concatenate([np.einsum("ij,ijq->iq", x, C[f]) for x, f in zip(
-        np.array_split(X, 40), np.array_split(fold[code], 40))])  # fmt: skip
-    seg = {"contact": (each[:, 0], R[:, 0]), "power": (each[:, 1], R[:, 1]), "swing": (each.sum(1), R[:, :2].sum(1))}
-    unit = {"contact": (G[i, 0], Y[j, 0], w), "power": (G[i, 1], Y[j, 1], w), "swing": (G[i].sum(1), Y[j].sum(1), w)}
+    def next_season(Z, rows=slice(None)):
+        """Any columns that sum to a hitter's grade, against next season's observed runs."""
+        return corr(total(Z)[this[rows]], total(RH[:, OBSERVED])[after[rows]], both[rows])
+
+    names = {"grade": G, "observed runs": RH[:, OBSERVED], "process runs": RH[:, PROCESS], "bat speed": SH}
+    year = o["season"].to_numpy()
+    rep["next_season"] = {k: {"all": next_season(Z)} | {f"into {y + 1}": next_season(Z, year == y)
+                          for y in seasons[:-1]} for k, Z in names.items()}  # fmt: skip
+    rep["itself_next_season"] = {k: {"swing": corr(total(Z)[this], total(Z)[after], both)} | (
+        {} if Z.shape[1] == 1 else {seg: corr(Z[this, q], Z[after, q], both) for q, seg in enumerate(bat.SEGMENTS)})
+        for k, Z in names.items()}  # fmt: skip
+    rep["segments_next_season"] = {k: {seg: corr(Z[this, q], RH[after, 2 + q], both) for q, seg in enumerate(
+        bat.SEGMENTS)} for k, Z in list(names.items())[:3]}  # fmt: skip
+    rep["process_next_season"] = {k: corr(total(Z)[this], total(RH[:, PROCESS])[after], both) for k, Z in names.items()}
+    rep["pairs"] = len(o)
+    print("\nNext season's observed runs on swings\n" + frame(rep["next_season"]))
+    print("\nNext season's observed Contact and Power\n" + frame(rep["segments_next_season"]))
+    print("\nWith itself next season\n" + frame(rep["itself_next_season"]))
+
+    # one swing at a time
+    process, observed = R[:, PROCESS], total(R[:, OBSERVED])
+    seg = {"contact": (each[:, 0], process[:, 0]), "power": (each[:, 1], process[:, 1]),
+           "swing": (total(each), total(process)), "observed": (total(each), observed)}  # fmt: skip
     one = np.ones(len(s))
     rep["swing"] = {"correlation with its own result": {k: corr(*x, one) for k, x in seg.items()},
-                    "runs per run of grade, swings": {k: slope(*x) for k, x in seg.items()},
-                    "runs per run of grade, hitters": {k: slope(*x) for k, x in unit.items()}}  # fmt: skip
+                    "runs per run of grade": {k: slope(*x) for k, x in seg.items()}}  # fmt: skip
     print("\nOne swing at a time\n" + frame(rep["swing"]))
-    total, runs = seg["swing"]
-    h = pd.Series(s["season"].astype(str) + s["batter"].astype(str))
-    inside = total - pd.Series(total).groupby(h).transform("mean").to_numpy()
-    own_runs = runs - pd.Series(runs).groupby(h).transform("mean").to_numpy()
-    rep["tenths"] = {"all swings": tenths(total, s, runs), "within a hitter": tenths(inside, s, own_runs)}
+    inside = lambda x: x - np.bincount(who, x)[who] / np.bincount(who)[who]  # noqa: E731
+    rep["tenths"] = {"all swings": tenths(total(each), s, total(process), observed),
+                     "within a hitter": tenths(inside(total(each)), s, inside(total(process)), inside(observed))}
     for k, t in rep["tenths"].items():
         print(f"\nTenths of the grade, {k}\n" + pd.DataFrame(t).T.round(2).to_string())
 
-    rep["season_to_season"] = yearly = season_to_season(d)
-    print(f"\nSeason to season, {yearly['pairs']:,} pairs weighted by the harmonic mean of swings\n" + pd.DataFrame(
-        {k: yearly[k] for k in ("with itself", "with next season's runs")}).round(3).to_string())  # fmt: skip
+    # half-seasons by odd and even game day: the other half of the same season
+    day = s[["season", "batter", "game_date"]].drop_duplicates().sort_values(["season", "batter", "game_date"])
+    day["half"] = day.groupby(["season", "batter"]).cumcount() % 2
+    half = s[["season", "batter", "game_date"]].merge(day, how="left")["half"]
+    g = s[["season", "batter", "stand"]].assign(half=half).groupby(["season", "batter", "stand", "half"], sort=True)
+    code, U = g.ngroup().to_numpy(), g.size().rename("n").reset_index()
+    n, m = U["n"].to_numpy(float), len(U)
+    V = np.column_stack([each, R, speed])  # grade, process, observed, bat speed
+    F, (i, j, w) = means(V, code, m), pairs(U, 0)
+    cols = {"grade": slice(0, 2), "process runs": slice(2, 4), "observed runs": slice(4, 6), "bat speed": slice(6, 7)}
+    rep["other_half"] = {k: ({} if k == "bat speed" else three(F[:, c], F[:, 2:4], i, j, w)) | {
+        "observed": corr(total(F[:, c])[i], total(F[:, 4:6])[j], w)} for k, c in cols.items()}  # fmt: skip
+    rep["half_against_half"] = three(F[:, :2], F[:, :2], i, j, w)
+    print("\nThe other half: Process Contact, Power and Swing, and observed runs\n" + frame(rep["other_half"]))
+    print("The grade against itself", {k: round(x, 3) for k, x in rep["half_against_half"].items()})
 
-    # plain averages of k random swings of a half against the other half, over several draws
-    V, draws = np.column_stack([each, R[:, :2], s["bat_speed"]]), []
+    # plain averages of k random swings of a half, over several draws
+    draws, truth = [], total(F[:, 4:6])
     for seed in range(DRAWS):
         order = pd.Series(np.random.default_rng(seed).random(len(s))).groupby(code).rank(method="first").to_numpy()
-        for k in (25, 50, 100, 200, 400):
-            Z = means(V, order <= k)
-            grade, results = Z[:, :2], Z[:, 2:4]
+        for k in SIZES:
+            Z = means(V, code, m, order <= k)
             r, b = (n[i] >= k) & (n[j] >= 100), (n[i] >= k) & (n[j] >= k)
-            row = {"grade": three(grade, Y, i[r], j[r], n[j][r]), "results": three(results, Y, i[r], j[r], n[j][r]),
-                   "bat speed": {"swing": corr(Z[i[r], 4], Y[j[r]].sum(1), n[j][r])},
-                   "grade repeats": three(grade, grade, i[b], j[b], np.ones(b.sum())),
-                   "results repeat": three(results, results, i[b], j[b], np.ones(b.sum()))}  # fmt: skip
-            draws += [(k, name, seg, x) for name, v in row.items() for seg, x in v.items()]
-    mean = pd.DataFrame(draws, columns=["k", "name", "seg", "r"]).groupby(["k", "name", "seg"], sort=False)["r"].mean()
-    sizes = {}
-    for (k, name, seg), x in mean.items():
-        sizes.setdefault(k, {}).setdefault(name, {})[seg] = float(x)
-    rep["by_swings"] = sizes
-    print("\nSwing by number of swings\n" + pd.DataFrame(
-        {k: {x: v["swing"] for x, v in row.items()} for k, row in sizes.items()}).round(3).to_string())  # fmt: skip
+            draws += [(k, name, corr(total(Z[:, c])[i[r]], truth[j[r]], n[j][r])) for name, c in cols.items()]
+            draws += [(k, f"{name}, itself", corr(total(Z[:, c])[i[b]], total(Z[:, c])[j[b]], np.ones(b.sum())))
+                      for name, c in cols.items()]  # fmt: skip
+    sizes = pd.DataFrame(draws, columns=["swings", "name", "r"]).groupby(["name", "swings"], sort=False)["r"].mean()
+    rep["by_swings"] = {k: [float(sizes[k, z]) for z in SIZES] for k in dict.fromkeys(sizes.index.get_level_values(0))}
+    print("\nObserved runs of the other half by number of swings\n" + pd.DataFrame(
+        rep["by_swings"], index=SIZES).T.round(3).to_string())  # fmt: skip
 
-    # the share of the loss, and the last season held out: neither it nor the hitters were seen
-    shares = {f"{x:.0%} hitter": against(crossfit(swing, hitter, x)[0])["other half"] for x in (0, 0.1, 0.25, 0.5, 1)}
-    rep["shares"] = shares
-    print("\nShare of the loss, against the other half\n" + frame(shares))
-    if len(seasons) > 1:
-        old, i, j, w = season < seasons[-1], *(np.concatenate(p) for p in zip(same, later))
-        r = (year[i] < seasons[-1]) & (year[j] < seasons[-1])
-        H, _ = crossfit(Sums(X[old], R[old, :2], None, fold[code[old]]), Sums(XU[i[r]], Y[j[r]], w[r], fold[i[r]]))
-        rep["held_out"] = {f"{name} -> {k}": v for name, Z in (("grade", H), ("results", Y))
-                           for k, v in against(Z, lambda p: year[p[1]] == seasons[-1]).items()}  # fmt: skip
-        print(f"\nFitted without {seasons[-1]}, tested on it\n" + frame(rep["held_out"]))
+    # the hitter's share of the loss, and the last season held out
+    hold = lambda Z: next_season(Z, year + 1 == last)  # noqa: E731
+    at_share = lambda keep, x: grade(crossfit(keep, x), XH, fold_of(H["batter"]))  # noqa: E731
+    rep["shares"] = {f"{x:.0%} hitter": {"next season": next_season(at_share(every, x)),
+                     f"into {last}, unseen": hold(at_share(early, x))} for x in (0, 0.1, 0.2, 0.5, 1)}  # fmt: skip
+    print("\nThe hitter's share of the loss\n" + frame(rep["shares"]))
+    rep["held_out"] = {"grade": hold(at_share(early, HITTER))} | {k: hold(Z) for k, Z in list(names.items())[1:]}
+    print(f"\nFitted without {last}, predicting its observed runs", {k: round(x, 3) for k, x in rep["held_out"].items()})
     if a.report:
         a.report.write_text(json.dumps(rep, indent=1))
 

@@ -2,16 +2,22 @@
 
     python swing_plus_bat.py savant/ --out swings.csv --hitters hitters.csv    # Statcast exports
 
-Each swing is graded by four of the fields Savant gives for it, as it gives them: bat speed, attack
-angle, attack direction and swing path tilt. The pitch, the count, the result and the batted ball
-stay out, so grading needs none of the pitch models.
+Each swing is graded by five of the fields Savant gives for it, as it gives them: bat speed, attack
+angle, attack direction, swing path tilt and how far from the body the ball was met. The pitch, the
+count, the result and the batted ball stay out, so grading needs none of the pitch models.
 
-    contact_runs = sum of four curves, one per field        runs per 100 swings like this one
-    power_runs   = the same with its own four curves
+    contact_runs = sum of the four parts below              runs per 100 swings like this one
+    power_runs   = the same with its own four
     swing_runs   = contact_runs + power_runs
 
-Every run of a swing's grade belongs to one field ({contact,power}_from_<field>). The curves were
-fitted to Process Contact and Power (hitter_response.py) by swing_plus_bat_fit.py.
+    bat_speed           a curve
+    attack_angle        a curve
+    attack_direction    a surface: the direction for where the ball was met
+    tilt                a surface: the tilt for that direction
+
+Every run of a swing's grade belongs to one part ({contact,power}_from_<part>). swing_plus_bat_fit.py
+fitted them so that a hitter's average predicts their observed runs on swings next season, while a
+swing's grade stays near what swings like it were worth.
 
 A hitter's grade is the average of their swings, and the plus scale is Stuff+'s:
 
@@ -34,7 +40,13 @@ import savant_swings
 from swing_plus import FULL, LEAGUE_SWINGS, spline
 
 MODEL = Path(__file__).resolve().parent / "models" / "swing_plus_bat.npz"
-FIELDS = ["bat_speed", "attack_angle", "attack_direction", "tilt"]
+FIELDS = ["bat_speed", "attack_angle", "attack_direction", "tilt", "intercept_x"]
+PARTS = {  # part of the grade -> the fields it reads
+    "bat_speed": ["bat_speed"],
+    "attack_angle": ["attack_angle"],
+    "attack_direction": ["attack_direction", "intercept_x"],
+    "tilt": ["attack_direction", "tilt"],
+}
 SEGMENTS = ("contact", "power")
 SWINGS = ["S", "W", "F", "T", "X"]  # call codes: whiffs, fouls, foul tips, balls in play
 ID = ["season", "game_date", "game_pk", "at_bat_index", "pitch_number", "batter", "batter_name",
@@ -66,32 +78,43 @@ class Model:
         with np.load(path or MODEL) as z:
             return cls({k: z[k] for k in z.files})
 
-    def center(self, season: int, k: int, X: np.ndarray) -> np.ndarray:
-        """The league's average basis to take off: the fitted season's, this data's for a new
-        season with enough swings, else the last fitted one's."""
+    def raw(self, s: pd.DataFrame) -> np.ndarray:
+        """(swings, parts, Contact and Power), before the league's average comes off."""
+        basis = {f: spline(s[f].to_numpy(float), self.a[f"knots_{f}"]) for f in FIELDS}
+        out = np.empty((len(s), len(PARTS), 2))
+        for k, (part, fields) in enumerate(PARTS.items()):
+            coef, first = self.a[f"coef_{part}"], basis[fields[0]]
+            if len(fields) == 1:
+                out[:, k] = first @ coef
+            else:
+                for q in (0, 1):
+                    out[:, k, q] = ((first @ coef[:, :, q]) * basis[fields[1]]).sum(axis=1)
+        return out
+
+    def center(self, season: int, runs: np.ndarray) -> np.ndarray:
+        """The league's average swing by part: the fitted season's, this data's for a new season
+        with enough swings, else the last fitted one's."""
         seasons = self.meta["seasons"]
-        if season not in seasons and len(X) >= LEAGUE_SWINGS:
-            return X.mean(axis=0)
-        return self.a["center"][seasons.index(season) if season in seasons else -1, k]
+        if season not in seasons and len(runs) >= LEAGUE_SWINGS:
+            return runs.mean(axis=0)
+        return self.a["center"][seasons.index(season) if season in seasons else -1]
 
     def grade(self, s: pd.DataFrame) -> pd.DataFrame:
         """One row per swing with bat tracking (the index is kept): runs per 100 swings in total,
-        by segment and by field, and Swing+, Contact+ and Power+."""
+        by segment and by part, and Swing+, Contact+ and Power+."""
         s = s[tracked(s)]
         out = s[[c for c in (*ID, *FIELDS) if c in s]].copy()
         season = s["season"].to_numpy(int)
-        by_field = np.empty((len(s), len(FIELDS), 2))
-        for k, field in enumerate(FIELDS):
-            X = spline(s[field].to_numpy(float), self.a["knots"][k])
-            for y in np.unique(season):
-                r = season == y
-                by_field[r, k] = (X[r] - self.center(y, k, X[r])) @ self.a["coef"][k]
+        by_part = self.raw(s)
+        for y in np.unique(season):
+            r = season == y
+            by_part[r] -= self.center(y, by_part[r])
         for q, seg in enumerate(SEGMENTS):
-            out[f"{seg}_runs"] = by_field[:, :, q].sum(axis=1)
+            out[f"{seg}_runs"] = by_part[:, :, q].sum(axis=1)
         out["swing_runs"] = out["contact_runs"] + out["power_runs"]
         for q, seg in enumerate(SEGMENTS):
-            for k, field in enumerate(FIELDS):
-                out[f"{seg}_from_{field}"] = by_field[:, k, q]
+            for k, part in enumerate(PARTS):
+                out[f"{seg}_from_{part}"] = by_part[:, k, q]
         return self.plus(out)
 
     def plus(self, d: pd.DataFrame) -> pd.DataFrame:

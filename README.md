@@ -287,10 +287,11 @@ measurements above.
 
 ## Swing+ From Bat Path Alone
 
-A grade for every swing, read only from how the bat moved: bat speed, attack angle, attack direction
-and swing path tilt, as Savant gives them. The pitch, the count, the result and the batted ball stay
-out. Process Contact and Power are only what the fit learns to predict, so grading runs on raw Savant
-exports without any of the pitch models.
+A grade for every swing, read only from how the bat moved: bat speed, attack angle, attack direction,
+swing path tilt and how far from the body the ball was met, as Savant gives them. It is tuned so that
+a hitter's average predicts their **observed runs on swings next season** (Savant's change in run
+expectancy). The pitch, the count, the result and the batted ball stay out, so grading runs on raw
+Savant exports without any of the pitch models.
 
 ```bash
 python swing_plus_bat.py savant/ --out swings.csv --hitters hitters.csv
@@ -301,80 +302,89 @@ its swings. From Python, `Model.load().grade(swings)` grades any number of swing
 `hitters(graded, by=...)` averages them over any grouping, such as a game or a month.
 
 ```
-contact_runs = bat speed curve + attack angle curve + attack direction curve + tilt curve
-power_runs   = the same with its own four curves
+contact_runs = bat speed curve + attack angle curve + direction surface + tilt surface
+power_runs   = the same with its own four parts
 swing_runs   = contact_runs + power_runs          runs per 100 swings like this one
 ```
 
-Every run of a grade belongs to one field (`contact_from_bat_speed` and so on). 100 is the season's
+Every run of a grade belongs to one part (`contact_from_bat_speed` and so on). 100 is the season's
 average swing and 15 points is one standard deviation between hitter-seasons, as for Stuff+, so
-single swings range much wider: the middle 80% run from 23 to 187.
+single swings range much wider: the middle 80% run from -2 to 214.
 
-| field | what its curves say | spread between swings | between regulars |
+| part | what it says | spread between swings | between regulars |
 |---|---|---|---|
-| `bat_speed` | Power takes off past about 70 mph. Contact is best near 57 | 1.25 | 0.57 |
-| `attack_angle` | best around 10 to 20° uphill. Beyond that the whiffs pile up | 0.79 | 0.14 |
-| `attack_direction` | best about 11° to the pull side (negative). Far to either side is a mistimed swing | 1.71 | 0.15 |
-| `tilt` | flatter for Contact, steeper for Power. In between, near 32°, is worst | 0.60 | 0.22 |
+| `bat_speed` | Power takes off past about 70 mph. Contact is best near 57 | 1.27 | 0.58 |
+| `attack_angle` | best around 10 to 20° uphill. Beyond that the whiffs pile up | 0.80 | 0.13 |
+| `attack_direction` (for where the ball was met) | about 12° to the pull side (negative) is best on balls met in close. Far from the body, going the other way is better | 2.73 | 0.24 |
+| `tilt` (for the direction) | steep is best up the middle, flat is best going the other way. Near 30° earns little either way | 1.05 | 0.19 |
 
-(Spread: the standard deviation of what the field adds, in runs per 100 swings. Regulars have 500+.)
+(Spread: the standard deviation of what the part adds, in runs per 100 swings. Regulars have 500+.)
+
+**Next season's observed runs on swings**, for hitters the fit did not see (1,548 pairs of seasons,
+weighted by the harmonic mean of swings):
+
+| correlation of this season's | all pairs | into 2024 | into 2025 | into 2026 | with itself next season |
+|---|---|---|---|---|---|
+| bat path alone | .37 | .43 | .37 | .34 | .83 |
+| observed runs | .32 | .26 | .40 | .31 | .32 |
+| average bat speed | .32 | .40 | .33 | .25 | .91 |
+| Process runs (Contact + Power) | .40 | .33 | .44 | .41 | .54 |
+
+With 2026 left out of the fit as well, it predicts 2026 at .34, against .31 for observed runs. Observed
+runs repeat so little that a perfect grade would top out near .57.
+
+Before it was tuned for this, the grade scored .36 (four separate curves fitted to Process alone). The
+gain is +.013 with a 95% interval of -.003 to +.033, resampling hitters, and the parts were chosen on
+the same seasons. Treat it as small and likely, not proven.
 
 **What the grade means for one swing.** Tenths of all swings by grade, for hitters the fit did not see:
 
 | tenth | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| grade, runs per 100 | -4.7 | -2.4 | -1.7 | -1.1 | -0.5 | +0.1 | +0.9 | +1.8 | +2.8 | +4.8 |
-| what they returned | -4.4 | -2.2 | -1.2 | -1.1 | -0.9 | -0.6 | +0.1 | +1.2 | +3.0 | +6.3 |
-| the same, against the hitter's own average | -4.4 | -2.2 | -1.2 | -0.9 | -0.8 | -0.5 | 0.0 | +1.1 | +2.9 | +6.0 |
+| grade, runs per 100 | -5.7 | -3.3 | -2.2 | -1.4 | -0.7 | +0.2 | +1.0 | +2.1 | +3.5 | +6.4 |
+| Process runs | -5.0 | -3.0 | -2.0 | -1.5 | -0.9 | -0.3 | +0.6 | +1.6 | +3.1 | +7.5 |
+| observed runs | -5.3 | -3.4 | -2.1 | -1.8 | -1.4 | -0.8 | +0.1 | +1.3 | +3.5 | +9.9 |
+| observed, against the hitter's own average | -5.4 | -3.4 | -2.1 | -1.6 | -1.2 | -0.7 | +0.3 | +1.0 | +3.3 | +9.7 |
 
-One swing's result is mostly luck and the pitch, so the grade correlates with it at only .13 (Contact
-.27, Power .10).
+One swing's result is mostly luck and the pitch, so the grade correlates with its observed runs at
+only .13.
 
-**What the average means for a hitter**, for hitters the fit did not see:
-
-| correlation with the other half of the season | bat path alone | Swing+ | the hitter's own runs |
-|---|---|---|---|
-| Contact | .61 | .81 | .76 |
-| Power | .60 | .65 | .49 |
-| Swing | .34 | .56 | .42 |
-| Swing, a half of the next or last season | .31 | .50 | .38 |
-| Swing, 2026 with 2026 left out of the fit | .32 | .56 | .45 |
+**By number of swings**, against observed runs in the other half of the season:
 
 | swings seen | 25 | 50 | 100 | 200 | 400 |
 |---|---|---|---|---|---|
-| bat path alone, predicting the other half | .28 | .31 | .34 | .35 | .38 |
-| Swing runs, predicting the other half | .15 | .22 | .28 | .36 | .44 |
-| average bat speed, predicting the other half | .27 | .28 | .30 | .31 | .33 |
-| bat path alone, against itself in the other half | .56 | .70 | .83 | .91 | .96 |
+| bat path alone | .20 | .23 | .26 | .28 | .29 |
+| observed runs | .07 | .08 | .12 | .14 | .18 |
+| average bat speed | .22 | .24 | .24 | .25 | .27 |
+| bat path alone, against itself in the other half | .41 | .57 | .73 | .84 | .92 |
 
-The average agrees with itself at r = .5 after about 20 swings, or three games (Contact+ 13, Power+ 5).
-It says more about a hitter's other swings than their own runs do until somewhere past 100 swings.
+The average agrees with itself at r = .5 after about 40 swings. Against the other half's Process runs
+it correlates at .63 for Contact, .60 for Power and .35 for Swing.
 
-Season to season, weighted by the harmonic mean of swings (1,548 pairs), it repeats at .87 (Contact
-.87, Power .91), against .80 for Swing+. It predicts next season's Swing runs at .42, against .66 for
-Swing+ and .54 for this season's runs.
+**How it is fitted.** Nine tenths of the loss is each swing's grade against its own Process Contact and
+Power. The last tenth is the average grade of a hitter's season against their observed runs per swing
+in the seasons after and before it. What did not work:
 
-**How it is fitted.** Nine tenths of the loss is each swing's grade against its own Contact and
-Power. The last tenth is a hitter's average grade against the runs on their *other* swings, which
-keeps the curves from reading what the pitch did to a swing as skill: it raises Contact from .57 to
-.61. More weight there ranks hitters hardly any better and drifts from what single swings return.
+* Observed runs as the target for single swings: next season falls from .37 to .34, because one
+  swing's observed result is mostly luck.
+* More weight on the hitter: no better at 20%, and .34 at 100%. There are too few hitters to learn from.
+* Other fields and pairs of fields, separate curves by side of the plate, and leaving out slow swings.
 
 **Limits.**
 
 * It cannot see a whiff or how flush the contact was, so hitters who live on those are sold short.
-  Among regulars it follows Power+ (.85) and runs against Contact+ (-.39), and it correlates with
-  Swing+ at .61.
-* Another sample of swings moves a regular about 2 points. That is how steady the grade is, not how
+  Among regulars it follows Power+ (.83) and runs against Contact+ (-.41).
+* Swings pulled 5° or more at balls met 45 inches out returned 6.2 observed runs per 100 below average.
+  The grade takes off only 1.5, partly because Process gives them -2.0.
+* On pitches down the middle it predicts next season's observed runs at .33, and bat speed alone at .34.
+* Another sample of swings moves a regular about 3 points. That is how steady the grade is, not how
   close it is to the hitter's true value.
-* 15 points is 0.61 runs per 100 swings here and 1.03 in Swing+.
+* 15 points is 0.60 runs per 100 swings here and 1.03 in Swing+.
 * It is not adjusted for the pitch. Hitters who swing at higher pitches grade a little lower (-.30).
-* Left out: swing length, where the ball was met, pairs of fields and boosted trees. None raised
-  the hitter's Swing correlation by more than .005. Distance from the body raised the hitter's Swing
-  correlation by about .02, but gave single swings up to 5 runs that their results did not show.
-  `miss_distance` is filled in only on whiffs, so having it gives the result away.
+* `miss_distance` is filled in only on whiffs, so having it gives the result away.
 
-`swing_plus_bat_fit.py` refits it from `swing_plus.py --swings` files in about 15 seconds and prints
-the measurements.
+`swing_plus_bat_fit.py` refits it from `swing_plus.py --swings` files in about 25 seconds and prints
+the measurements. Files written before those had an `observed` column need to be written again.
 
 ## How it works
 

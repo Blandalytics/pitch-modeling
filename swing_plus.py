@@ -99,13 +99,14 @@ def swings(raw: pd.DataFrame) -> pd.DataFrame:
     s["contact"] = 100 * s["contact"]
     s["power"] = 100 * s["power"].where(s["in_play"])
     s["runs_over"] = 100 * (s["runs"] - s["v_swing"])
+    s["observed"] = 100 * s["delta_run_exp"]  # what the swing did to run expectancy, no model in it
     return s[SWING_COLS]
 
 
 SWING_COLS = ["game_pk", "game_date", "season", "at_bat_index", "pitch_number", "batter",
               "batter_name", "bat_team", "stand", "pitcher", "pt", "group", "outcome", "in_play",
               "x_b", "z_n", "velo", "mx_b", "ivb", "vaa", "haa", "balls", "strikes", "platoon",
-              "x_whiff", "x_foul", "v_swing", "contact", "power", "runs_over",
+              "x_whiff", "x_foul", "v_swing", "contact", "power", "runs_over", "observed",
               "launch_speed", "launch_angle", "spray_angle", "tracked", "bat_speed",
               "swing_length", "attack_angle", "attack_direction", "tilt", "intercept_x",
               "squared"]  # fmt: skip
