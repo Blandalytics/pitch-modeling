@@ -347,8 +347,8 @@ One swing's result is mostly luck and the pitch, so the grade correlates with it
 | average bat speed, predicting the other half | .27 | .28 | .30 | .31 | .33 |
 | bat path alone, against itself in the other half | .41 | .57 | .71 | .82 | .90 |
 
-Season to season, weighted by the harmonic mean of swings (1,548 pairs), it repeats at .88 (Contact
-.88, Power .91), against .80 for Swing+. It predicts next season's Swing runs at .42, against .66 for
+Season to season, weighted by the harmonic mean of swings (1,548 pairs), it repeats at .87 (Contact
+.87, Power .91), against .80 for Swing+. It predicts next season's Swing runs at .42, against .66 for
 Swing+ and .54 for this season's runs.
 
 **How it is fitted.** Nine tenths of the loss is each swing's grade against its own Contact and
@@ -365,12 +365,12 @@ keeps the curves from reading what the pitch did to a swing as skill: it raises 
   close it is to the hitter's true value.
 * 15 points is 0.61 runs per 100 swings here and 1.03 in Swing+.
 * It is not adjusted for the pitch. Hitters who swing at higher pitches grade a little lower (-.30).
-* Left out: swing length, where the ball was met, pairs of fields and boosted trees. None improved
-  both the single-swing and the hitter tests. Distance from the body raised the hitter's Swing
+* Left out: swing length, where the ball was met, pairs of fields and boosted trees. None raised
+  the hitter's Swing correlation by more than .005. Distance from the body raised the hitter's Swing
   correlation by about .02, but gave single swings up to 5 runs that their results did not show.
   `miss_distance` is filled in only on whiffs, so having it gives the result away.
 
-`swing_plus_bat_fit.py` refits it from `swing_plus.py --swings` files in about 20 seconds and prints
+`swing_plus_bat_fit.py` refits it from `swing_plus.py --swings` files in about 15 seconds and prints
 the measurements.
 
 ## How it works
