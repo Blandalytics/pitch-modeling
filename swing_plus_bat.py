@@ -2,8 +2,8 @@
 
     python swing_plus_bat.py savant/ --out swings.csv --hitters hitters.csv    # Statcast exports
 
-Each swing is graded by four of the fields Savant gives for it: bat speed, attack angle, attack
-direction and swing path tilt. As in Stuff+ (score_pitches.py), outcomes are predicted first and
+Each swing is graded by four of the fields Savant gives for it: bat speed, swing path tilt, attack
+direction and attack angle. As in Stuff+ (score_pitches.py), outcomes are predicted first and
 priced after. Two models are chained:
 
     contact       whiff / foul / in play                    for every swing
@@ -16,12 +16,13 @@ bases. A stage's log-odds are
 
 where the context is the pitch's batter-relative side, its height in the zone, the count and both
 hands. So a swing that moved like the league's average one on that pitch gets the league's outcomes
-there. The index adds one value for each part of the bat's path:
+there. The index adds one value for each part of the bat's path,
+listed here and everywhere by how much of the difference between hitters' Swing+ they explain:
 
     bat_speed           a curve
-    attack_angle        a surface with the pitch's height
-    attack_direction    a surface with the pitch's distance in or out from the hitter
     tilt                a surface with the pitch's height
+    attack_direction    a surface with the pitch's distance in or out from the hitter
+    attack_angle        a surface with the pitch's height
 
 The seven outcomes are then priced at the count's run values (constants/run_values_by_count.csv, the
 table Stuff+ uses), per 100 swings and over the league's average swing in the same context:
@@ -64,7 +65,7 @@ from swing_plus import FULL, LEAGUE_SWINGS, spline
 HERE = Path(__file__).resolve().parent
 MODEL = HERE / "models" / "swing_plus_bat.npz"
 PRICES = HERE / "constants" / "run_values_by_count.csv"
-PARTS = {"bat_speed": None, "attack_angle": "z_n", "attack_direction": "x_b", "tilt": "z_n"}  # part -> location
+PARTS = {"bat_speed": None, "tilt": "z_n", "attack_direction": "x_b", "attack_angle": "z_n"}  # part -> location
 FIELDS = list(PARTS)
 MODELS = {  # each model's outcomes in order; every one but the last is a stage
     "contact": ("whiff", "foul", "in_play"),
@@ -184,6 +185,8 @@ class Model:
     def __init__(self, arrays: dict):
         self.a = arrays
         self.meta = json.loads(bytes(arrays["meta"]).decode())
+        if self.meta["fields"] != FIELDS:  # the coefficients are laid out in this order
+            raise ValueError(f"the model was fitted with {self.meta['fields']}, not {FIELDS}: refit it")
         self.knots = {f: arrays[f"knots_{f}"] for f in FIELDS}
         self.price = prices()
 

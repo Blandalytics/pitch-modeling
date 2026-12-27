@@ -287,8 +287,8 @@ measurements above.
 
 ## Swing+ From Bat Path Alone
 
-A grade for every swing, read only from how the bat moved: bat speed, attack angle, attack direction
-and swing path tilt, as Savant gives them. As in Stuff+, outcomes are predicted first and priced after,
+A grade for every swing, read only from how the bat moved: bat speed, swing path tilt, attack
+direction and attack angle, as Savant gives them. As in Stuff+, outcomes are predicted first and priced after,
 with the pitch's location, the count and both hands controlled for. The result, the batted ball and the
 pitch's velocity and movement stay out, so grading runs on raw Savant exports without any of the pitch
 models.
@@ -323,7 +323,7 @@ league(context) + effect(count) * (index(bat path) - the league's index in that 
 
 context   the pitch's batter-relative side by its height in the zone, for each pairing of hands,
           and a coarser location for each of the 12 counts
-index     bat speed + attack angle by pitch height + attack direction by pitch side + tilt by pitch height
+index     bat speed + tilt by pitch height + attack direction by pitch side + attack angle by pitch height
 ```
 
 So a swing that moved like the league's average one on that pitch gets the league's outcomes there. The
@@ -347,14 +347,17 @@ which the four could be put in. 100 is the season's average swing and 15 points 
 between hitter-seasons, as for Stuff+, so single swings range much wider: the middle 80% run from 13
 to 203. The average grade is within 0.05 runs of zero in every count and every part of the zone.
 
-| part | what it does to the outcomes | spread between swings | between regulars |
-|---|---|---|---|
-| `bat_speed` | faster balls in play leave the yard: 3% home runs at 70 mph and 11% at 80 on a middle pitch. Whiffs are fewest near 57 mph | 1.89 | 0.77 |
-| `attack_angle` | more climb is more home runs, until fouls take over past about 20°, or whiffs on low pitches | 1.70 | 0.18 |
-| `attack_direction` | 10 to 15° to the pull side (negative) is where the home runs are, over the middle and in. The other way is singles, and best on outside pitches. Far off either side is a whiff | 2.96 | 0.27 |
-| `tilt` | steep swings miss and foul more and do more damage. Best on low pitches, a little worse at the top | 1.19 | 0.27 |
+| part | share of regulars' Swing+ | what it does to the outcomes | spread between swings | between regulars |
+|---|---|---|---|---|
+| `bat_speed` | 89% | faster balls in play leave the yard: 3% home runs at 70 mph and 11% at 80 on a middle pitch. Whiffs are fewest near 57 mph | 1.89 | 0.77 |
+| `tilt` | 10% | steep swings miss and foul more and do more damage. Best on low pitches, a little worse at the top | 1.19 | 0.27 |
+| `attack_direction` | 4% | 10 to 15° to the pull side (negative) is where the home runs are, over the middle and in. The other way is singles, and best on outside pitches. Far off either side is a whiff | 2.96 | 0.27 |
+| `attack_angle` | -3% | more climb is more home runs, until fouls take over past about 20°, or whiffs on low pitches | 1.70 | 0.18 |
 
-(Spread: the standard deviation of what the part adds, in runs per 100 swings. Regulars have 500+.)
+(Share: the part's covariance with Swing+ over the variance of Swing+, so the four add to 100%, and a negative
+one tends to offset the others. Regulars have 500+ swings, and the parts are in this order everywhere. Spread:
+the standard deviation of what the part adds, in runs per 100 swings. From one swing to the next, attack
+direction matters most, at 53% of the variance.)
 
 **Each outcome next season**: a hitter's rate over the league's on the same pitches, against what bat path
 said this season and against their own rate this season. Everything below is for hitters the fit did not

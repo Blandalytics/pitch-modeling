@@ -39,7 +39,7 @@ import pandas as pd
 import swing_plus_bat as bat
 from swing_plus_fit import FOLDS, corr, pairs, three
 
-KNOTS = {"bat_speed": 7, "attack_angle": 7, "attack_direction": 13, "tilt": 7}
+KNOTS = {"bat_speed": 7, "tilt": 7, "attack_direction": 13, "attack_angle": 7}
 LAM = {"contact": 0.3, "batted_ball": 1.0}  # smoothing, against the average diagonal of the information
 HITTER = 0.05  # the other seasons' share of the loss
 TOGETHER = 0.25  # how far a count's effect may sit from the average one (a prior's sd)
@@ -330,6 +330,11 @@ def main() -> None:
         mean = np.average(x, weights=v)
         meta["plus"][k] = {"mean": float(mean), "sd": float(np.sqrt(np.average((x - mean) ** 2, weights=v)))}
     np.savez_compressed(a.out, **pack())
+    # what separates the regulars: a part's share of the variance of Swing+, the order of bat.PARTS
+    regular = d[d["swings"] >= 500]
+    adds = {p: regular[f"contact_from_{p}"] + regular[f"power_from_{p}"] for p in bat.PARTS}
+    importance = {p: {"share of Swing+": float(x.cov(regular["swing_runs"]) / regular["swing_runs"].var()),
+                      "spread": float(x.std())} for p, x in adds.items()}  # fmt: skip
     print(f"-> {a.out} ({a.out.stat().st_size / 1e3:.0f} KB)", json.dumps(meta["plus"]))
     del X, fit
 
@@ -339,7 +344,7 @@ def main() -> None:
         size = np.maximum(np.bincount(c, minlength=m), 1)
         return np.stack([np.bincount(c, v[rows], m) for v in V.T], 1) / size[:, None]
 
-    rep, frame = {"pairs": len(o)}, lambda t: pd.DataFrame(t).T.round(3).to_string()  # noqa: E731
+    rep, frame = {"pairs": len(o), "importance": importance}, lambda t: pd.DataFrame(t).T.round(3).to_string()  # noqa: E731
     total = lambda Z: Z.sum(1)  # noqa: E731
     (each, homers), RH, year = priced(odds["unseen hitters"]), means(R, who, len(H)), o["season"].to_numpy()
     names = {"grade": means(each, who, len(H))} | {k: RH[:, c] for k, c in cols.items()}
@@ -366,6 +371,7 @@ def main() -> None:
                 "rate per rate said": slope(said[:, k], left[:, k]),
                 "next season": corr(A[this[keep], k], B[after[keep], k], both_on),
                 "own rate, next season": corr(B[this[keep], k], B[after[keep], k], both_on)}  # fmt: skip
+    print("\nEach part's importance among regulars\n" + frame(importance))
     print("\nOutcomes, over context\n" + frame(rep["outcomes"]))
 
     rep["next_season"] = {target: {k: {"all": next_season(Z, target)} | {
