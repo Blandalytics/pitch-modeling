@@ -62,7 +62,7 @@ STARTER = 50  # pitches an outing
 def load(paths: list[Path]) -> pd.DataFrame:
     """The pitches with a type and a shape, in the order they were thrown."""
     need = ["pitcher", "game_pk", "game_date", "at_bat_index", "pitch_number", "pitch_type", *SHAPE]
-    keep, parts = [*need, "pitcher_name", "season", "game_type"], []
+    keep, parts = [*need, "pitcher_name", "season", "game_type", "p_throws", "release_spin_rate"], []
     for path in paths:
         d = pd.read_parquet(path) if path.suffix == ".parquet" else pd.read_csv(path)
         if missing := [c for c in need if c not in d]:

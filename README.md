@@ -300,6 +300,47 @@ than 10 points in bold. If there was no change, or the only one was there from t
 against this one. Under it are the types that moved by more than 10 points, or the two that moved the most
 if fewer did, over the last 200 pitches. Last season fills those until there are 200.
 
+## Pitch Type Changes
+
+Which pitches changed velocity, movement or spin. The mix alert can't see these: a slider that gains 3 mph
+and is still called a slider is the same mix.
+
+```bash
+python pitch_shape.py statfast_2025.parquet statfast_2026.parquet --out pitch_alerts_2026.csv
+python pitch_shape.py statfast_2023.parquet ... statfast_2026.parquet --validate
+```
+
+**The comparison** is every stretch of outings up to now against all of that pitch before it, last season's
+included if there were 100 or more. A pitch without a last season needs 50 this season first.
+
+**The alert** is when a stretch is 90% likely to be a real change of the cutoff or more, over at least 4
+outings and 30 pitches. "Likely" allows for how much a pitch varies from pitch to pitch and outing to
+outing. Each metric is on its own, and the search starts over after each alert. It only uses the outings
+so far.
+
+On pitch types thrown 100 or more times in a season, a pitch's first alert (`--validate`):
+
+| metric | cutoff | alerts, 2024-25 | lasted | caught | alerts, 2026 | lasted | caught |
+|---|---|---|---|---|---|---|---|
+| velocity | 1.5 mph | 391 | .85 | .66 | 225 | .79 | .66 |
+| horizontal break | 2.5 in | 188 | .82 | .64 | 94 | .85 | .60 |
+| vertical break | 2.5 in | 275 | .85 | .71 | 140 | .87 | .66 |
+| spin | 150 rpm | 139 | .74 | .65 | 76 | .83 | .58 |
+
+*Lasted*: 70% of the cutoff or more from what it was, over the rest of the season, where 60 or more were
+left. *Caught*: of the pitches that changed by the cutoff or more from last season's average, or between the
+pitches before and after some outing. Alerts came after about 50 to 60 of the pitch. With the outings in
+random order, under 1% of pitches had one.
+
+* **The rule was picked on 2024-25** and by a look at 2026, so expect slightly worse live.
+* **About half of the velocity alerts are the whole arsenal**, not one pitch. *Whole Arsenal's Velocity* marks
+  those where the pitcher's other pitches moved at least half as much the same way.
+* **It goes by the label.** If some of a pitcher's sliders start being called cutters, what is left of the
+  slider can look like it changed. Check big ones against the pitcher's other pitches.
+* **Ballparks and weather aren't adjusted for**, beyond how much they make outings vary in general.
+* In the list, + is higher for vertical break, and toward the pitcher's arm side for horizontal break.
+  *Change Since* runs until the pitch's next change or the end of the data.
+
 ## How it works
 
 Four chained models cover the pitch outcomes:
@@ -344,6 +385,7 @@ batted-ball results) are valued with linear weights.
 | `hitter_charts.py`, `assets/` | the contour maps, with the page's font (DM Sans, OFL) and wordmark, and the README's examples |
 | `pitch_entropy.py` | entropy profiles of Location and Pitching value |
 | `pitch_mix.py`, `pitch_mix_charts.py` | pitch mix changes from a pitcher's earlier mix: the alert list and the chart |
+| `pitch_shape.py` | pitch types whose velocity, movement or spin changed: the alert list |
 | `site/hitter-heatmaps/` | the blandalytics.com/hitter-heatmaps/ page, and `build.py`, which makes its data from `hitter_response.py`'s output (the data itself is not kept here) |
 | `xwoba_ev.py`, `models/xwoba_ev.npz` | xwOBA from exit velocity, launch angle and spray angle |
 | `abs_2026.py`, `constants/abs_2026.json` | the 2026 ABS adjustment: reference zones and recalibrated stages |
