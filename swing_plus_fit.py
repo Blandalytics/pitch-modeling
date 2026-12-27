@@ -12,7 +12,8 @@
 3. Weights by sample size: the covariance of a hitter's two halves is the traits' true covariance
    (signal), and the halves' differences are the noise of one swing. At n swings the best linear
    weights are solve(signal + noise / n, cross).
-4. The plus scale: 100 + 15 z over hitter-seasons, weighted by swings and 0.9^(last - season).
+4. The plus scale: 100 + 15 z over hitter-seasons, a switch hitter's two sides apart, weighted by
+   swings and 0.9^(last - season).
 
 Everything reported is for hitters the curves and weights did not see (10 folds of hitters), or,
 in the last table, for a season they did not see. The exception is season to season, which compares
@@ -141,10 +142,10 @@ def three(G, Y, i, j, w) -> dict[str, float]:
 
 
 def season_to_season(d: pd.DataFrame) -> dict:
-    """Each hitter-season against the same hitter's next one, weighted by the harmonic mean of their
-    swings in the two, so that no minimum is needed."""
+    """Each hitter-season against the same hitter's next one from the same side of the plate, weighted by
+    the harmonic mean of their swings in the two, so that no minimum is needed."""
     d = d.assign(runs=d["result_contact"] + d["result_power"])
-    p = d.merge(d.assign(season=d["season"] - 1), on=["season", "batter"], suffixes=("", "_next"))
+    p = d.merge(d.assign(season=d["season"] - 1), on=swp.UNIT, suffixes=("", "_next"))
     w = (2 / (1 / p["swings"] + 1 / p["swings_next"])).to_numpy(float)
     names = {"Swing+": "swing_runs", "Contact+": "contact_runs", "Power+": "power_runs", "runs": "runs",
              "Contact runs": "result_contact", "Power runs": "result_power"}  # fmt: skip
@@ -235,8 +236,7 @@ def main() -> None:
     arrays["meta"] = np.frombuffer(json.dumps(meta).encode(), np.uint8)
     model = swp.Model(arrays)
     raw = pd.concat([pd.read_parquet(f) for f in a.swings], ignore_index=True)
-    units = model.grade(model.traits(raw))
-    d = model.combine(units.drop(columns=[c for c in units if c[:2] in ("c_", "p_")]))
+    d = model.grade(model.traits(raw))
     w = (d["swings"] * 0.9 ** (seasons[-1] - d["season"])).to_numpy(float)
     for seg in ("swing", *swp.SEGMENTS):
         x = d[f"{seg}_runs"].to_numpy()

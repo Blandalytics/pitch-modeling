@@ -21,7 +21,8 @@ Runs come in only at the end, as prices for the outcomes. "Runs over context" be
 ones (Savant's change in run expectancy, per 100 swings) less the league's average there, and no
 model has seen them.
 
-Everything reported is for hitters the fit did not see (10 folds of hitters), and the last table is
+A hitter below is one side of the plate: a switch hitter's two sides are two hitters, though never in
+different folds. Everything reported is for hitters the fit did not see (10 folds), and the last table is
 for a season it did not see either. The effects by count (12 numbers a stage) and the league's
 averages in context are fitted once. Seasons are weighted by the harmonic mean of their swings.
 Takes about 7 GB of memory and four minutes.
@@ -37,6 +38,7 @@ import numpy as np
 import pandas as pd
 
 import swing_plus_bat as bat
+from swing_plus import UNIT
 from swing_plus_fit import FOLDS, corr, pairs, three
 
 KNOTS = {"bat_speed": 7, "tilt": 7, "attack_direction": 13, "attack_angle": 7}
@@ -241,7 +243,7 @@ def main() -> None:
     last = seasons[-1]
     fold_of = lambda batter: (batter.to_numpy() * 7919 % 104729) % FOLDS  # noqa: E731
     s = s.assign(group=fold_of(s["batter"]) + FOLDS * (s["season"] == last))
-    s = s.sort_values(["group", "season", "batter"], kind="stable").reset_index(drop=True)
+    s = s.sort_values(["group", *UNIT], kind="stable").reset_index(drop=True)
     season, group, count = (s["season"].to_numpy(int), s["group"].to_numpy(int), bat.count_of(s))
     fold, place = group % FOLDS, {o: k for k, o in enumerate(bat.OUTCOMES)}
     outcome, ball = s["outcome"].map(place).to_numpy(int), s["in_play"].to_numpy(bool)
@@ -259,10 +261,10 @@ def main() -> None:
             "bat speed": slice(5, 6)}  # fmt: skip
 
     # hitter-seasons, each beside the next
-    g = s.groupby(["season", "batter"], sort=True)
+    g = s.groupby(UNIT, sort=True)
     who, H = g.ngroup().to_numpy(), g.size().rename("n").reset_index()
     o = H.reset_index()
-    o = o.merge(o.assign(season=o["season"] - 1), on=["season", "batter"], suffixes=("", "_next"))
+    o = o.merge(o.assign(season=o["season"] - 1), on=UNIT, suffixes=("", "_next"))
     this, after = o["index"].to_numpy(), o["index_next"].to_numpy()
     both = (2 / (1 / o["n"] + 1 / o["n_next"])).to_numpy()
     print(f"{len(s):,} swings, {len(H):,} hitter-seasons, {len(o):,} of them with a next one")
@@ -410,7 +412,7 @@ def main() -> None:
     day = s[["season", "batter", "game_date"]].drop_duplicates().sort_values(["season", "batter", "game_date"])
     day["half"] = day.groupby(["season", "batter"]).cumcount() % 2
     half = s[["season", "batter", "game_date"]].merge(day, how="left")["half"]
-    g = s[["season", "batter", "stand"]].assign(half=half).groupby(["season", "batter", "stand", "half"], sort=True)
+    g = s[UNIT].assign(half=half).groupby([*UNIT, "half"], sort=True)
     code, U = g.ngroup().to_numpy(), g.size().rename("n").reset_index()
     size, m = U["n"].to_numpy(float), len(U)
     V = np.column_stack([R, each, homers])

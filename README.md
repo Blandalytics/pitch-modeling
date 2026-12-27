@@ -201,7 +201,8 @@ python swing_plus.py savant/ --out swing_plus_2026.csv
 
 `savant/` holds Statcast Search exports (`.csv` or `.parquet`, whole games), which have the bat
 tracking that statfast files do not. `savant_swings.py` puts them in the scorer's format.
-`--by-side` keeps a switch hitter's sides apart, and `--swings` also writes every swing's values.
+A switch hitter has two swings, so each side of the plate is a row of its own, in the fit as in the output
+(`bats` is the side and `switch_hitter` marks who has two). `--swings` also writes every swing's values.
 
 The value is the Hitter Response chain, per 100 swings:
 
@@ -224,7 +225,7 @@ on their **other** swings (odd against even game days, and next season):
 | `bat_speed` | sets the ceiling on exit velocity, and settles in about 6 swings | 0.84 |
 | `whiffs` | misses beyond what the pitches should draw: strikes, and no chance at damage | 0.74 |
 | `squared` | share of the possible exit velocity reached: how flush the contact is | 0.45 |
-| `ev_la` | exit velocity for the launch angle: hard balls in the air, not on the ground | 0.34 |
+| `ev_la` | exit velocity for the launch angle: hard balls in the air, not on the ground | 0.35 |
 | `tilt` | a steeper swing path than the pitch usually draws gives more Power at no cost in Contact | 0.23 |
 | `power` | the batted balls' value itself | 0.19 |
 | `attack_angle` | an uphill bat adds Power up to about 14° over expected and always costs Contact | 0.08 |
@@ -263,14 +264,14 @@ hitter-seasons of 500+ swings.)
 The other half's runs are noisy themselves, so no measure could get past about .65 in the first
 table.
 
-Season to season, each hitter's pair of seasons is weighted by the harmonic mean of its swings, with
-no minimum (1,548 pairs):
+Season to season, each hitter's pair of seasons from one side of the plate is weighted by the harmonic mean
+of its swings, with no minimum (1,710 pairs):
 
 | correlation with itself next season | grade | runs |
 |---|---|---|
-| Swing | .80 | .54 |
-| Contact | .86 | .77 |
-| Power | .88 | .60 |
+| Swing | .80 | .52 |
+| Contact | .86 | .75 |
+| Power | .87 | .59 |
 
 **Left out**, because they add nothing once those ten are in: swing acceleration (what is left of it
 after bat speed predicts nothing, whether estimated per swing or taken from the swing-profiles page's
@@ -297,8 +298,9 @@ models.
 python swing_plus_bat.py savant/ --out swings.csv --hitters hitters.csv [--probs]
 ```
 
-`--out` has one row per swing and `--hitters` one per hitter-season, which is the plain average of
-its swings. `--probs` adds the chance of each outcome. From Python, `Model.load().grade(swings)` grades
+`--out` has one row per swing and `--hitters` one per season, hitter and side of the plate, which is the
+plain average of its swings. A switch hitter's two sides are two hitters here, in the fit and on the scale
+(`switch_hitter` marks them). `--probs` adds the chance of each outcome. From Python, `Model.load().grade(swings)` grades
 any number of swings and `hitters(graded, by=...)` averages them over any grouping, such as a game or a
 month.
 
@@ -344,8 +346,8 @@ times what a home run is worth over that context's average ball in play, less th
 
 Every run of a grade belongs to one part (`contact_from_bat_speed` and so on), averaged over the orders in
 which the four could be put in. 100 is the season's average swing and 15 points is one standard deviation
-between hitter-seasons, as for Stuff+, so single swings range much wider: the middle 80% run from 13
-to 203. The average grade is within 0.05 runs of zero in every count and every part of the zone.
+between hitter-seasons, as for Stuff+, so single swings range much wider: the middle 80% run from 14
+to 202. The average grade is within 0.05 runs of zero in every count and every part of the zone.
 
 | part | share of regulars' Swing+ | what it does to the outcomes | spread between swings | between regulars |
 |---|---|---|---|---|
@@ -361,29 +363,30 @@ direction matters most, at 53% of the variance.)
 
 **Each outcome next season**: a hitter's rate over the league's on the same pitches, against what bat path
 said this season and against their own rate this season. Everything below is for hitters the fit did not
-see (1,548 pairs of seasons, weighted by the harmonic mean of swings).
+see (1,710 pairs of seasons from one side of the plate, weighted by the harmonic mean of swings).
 
 | correlation of this season's | whiff | foul | in play | out | single | double | triple | home run |
 |---|---|---|---|---|---|---|---|---|
-| bat path alone | .63 | .29 | .55 | .45 | .38 | .18 | -.03 | .67 |
-| the hitter's own rate | .82 | .51 | .75 | .28 | .22 | .14 | .32 | .58 |
+| bat path alone | .63 | .29 | .54 | .44 | .37 | .17 | -.03 | .66 |
+| the hitter's own rate | .81 | .49 | .74 | .25 | .20 | .14 | .31 | .57 |
 
 **Runs next season.** "Over context" is observed runs (Savant's change in run expectancy) less the
 league's for the same location, count and hands. Neither model is shown them:
 
 | correlation of this season's | runs over context | into 2024 | into 2025 | into 2026 | raw observed runs | with itself |
 |---|---|---|---|---|---|---|
-| bat path alone | .43 | .48 | .43 | .40 | .39 | .83 |
-| runs over context | .38 | .31 | .46 | .39 | .34 | .38 |
-| raw observed runs | .34 | .27 | .42 | .33 | .32 | .32 |
-| average bat speed | .35 | .42 | .36 | .29 | .31 | .91 |
-| Process runs (Contact + Power) | .44 | .37 | .49 | .46 | .40 | .54 |
+| bat path alone | .43 | .48 | .42 | .39 | .39 | .83 |
+| runs over context | .36 | .29 | .43 | .36 | .32 | .36 |
+| raw observed runs | .32 | .26 | .39 | .31 | .30 | .30 |
+| average bat speed | .34 | .41 | .35 | .28 | .31 | .91 |
+| Process runs (Contact + Power) | .42 | .36 | .47 | .43 | .38 | .52 |
 
-With 2026 left out of the fit as well, it predicts 2026 at .40, against .39 for runs over context and .29
-for bat speed. Runs repeat so little that a perfect grade would top out near .62.
+With 2026 left out of the fit as well, it predicts 2026 at .39, against .36 for runs over context and .28
+for bat speed. Runs repeat so little that a perfect grade would top out near .60.
 
 Against the version before it, one model fitted straight to observed runs over context, on the same split
-of hitters and with 95% intervals from resampling them:
+of hitters and with 95% intervals from resampling them. (Measured before switch hitters were split by side.
+Pairs are now smaller, so every correlation above is a little lower than it was, runs' own included.)
 
 | predicting | one model of runs | two of outcomes | difference |
 |---|---|---|---|
@@ -398,12 +401,12 @@ HR Power+ against home runs per swing over context:
 
 | correlation of this season's | home runs next season | with itself |
 |---|---|---|
-| HR Power+ | .60 | .84 |
-| Power+ | .52 | .90 |
-| home runs per swing over context | .53 | .53 |
-| average bat speed | .51 | .91 |
+| HR Power+ | .59 | .84 |
+| Power+ | .51 | .90 |
+| home runs per swing over context | .51 | .51 |
+| average bat speed | .50 | .91 |
 
-Its average agrees with itself at r = .5 after about 17 swings. Among regulars it follows Power+ at .86. They
+Its average agrees with itself at r = .5 after about 17 swings. Among regulars it follows Power+ at .85. They
 part where the rest of Power does: singles and doubles the other way raise only Power+.
 
 **What the grade means for one swing.** Tenths of all swings by grade, for hitters the fit did not see:
@@ -411,17 +414,17 @@ part where the rest of Power does: singles and doubles the other way raise only 
 | tenth | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | grade, runs per 100 | -7.6 | -3.5 | -2.3 | -1.4 | -0.6 | +0.1 | +1.0 | +2.2 | +4.0 | +8.1 |
-| runs over context | -7.6 | -4.0 | -2.9 | -1.9 | -1.1 | -0.2 | +0.8 | +2.3 | +4.7 | +9.8 |
-| the same, against the hitter's own average | -7.6 | -3.9 | -2.8 | -1.9 | -1.0 | -0.3 | +0.8 | +2.3 | +4.7 | +9.6 |
+| runs over context | -7.6 | -4.0 | -2.8 | -1.9 | -1.1 | -0.2 | +0.8 | +2.2 | +4.7 | +9.8 |
+| the same, against the hitter's own average | -7.6 | -3.8 | -2.8 | -1.9 | -1.0 | -0.2 | +0.8 | +2.4 | +4.6 | +9.6 |
 
 **By number of swings**, against runs over context in the other half of the season:
 
 | swings seen | 25 | 50 | 100 | 200 | 400 |
 |---|---|---|---|---|---|
 | bat path alone | .24 | .28 | .32 | .34 | .34 |
-| runs over context | .09 | .12 | .17 | .20 | .25 |
+| runs over context | .09 | .12 | .17 | .21 | .25 |
 | average bat speed | .26 | .27 | .28 | .29 | .30 |
-| bat path alone, against itself in the other half | .43 | .59 | .74 | .85 | .91 |
+| bat path alone, against itself in the other half | .42 | .59 | .74 | .85 | .91 |
 
 The average agrees with itself at r = .5 after about 35 swings.
 
@@ -440,17 +443,19 @@ undoes the shrinkage that smoothing causes. Correlations below are with next sea
 **Limits.**
 
 * It cannot see a whiff or how flush the contact was, so hitters who live on those are sold short.
-  Among regulars it follows Power+ (.87) and runs against Contact+ (-.34).
+  Among regulars it follows Power+ (.87) and runs against Contact+ (-.33).
 * It knows nothing about triples, which are the hitter's legs.
+* A switch hitter's smaller side is less certain. In 95 seasons with 150 or more swings from both sides, the two
+  grades correlate at .53 and sit about 8 points apart, and sampling alone would put them about 4 apart.
 * Velocity, movement and pitch type are not controlled for.
-* The fastest swings are graded a little high: above 81 mph (2% of swings) the grade says +5.9 runs per 100
+* The fastest swings are graded a little high: above 81 mph (2% of swings) the grade says +5.8 runs per 100
   and they returned +4.4.
-* Who swings at what still shows a little. Hitters who swing at higher pitches grade lower (-.32) and
+* Who swings at what still shows a little. Hitters who swing at higher pitches grade lower (-.31) and
   those who chase more grade higher (.19). A swing at a bad pitch is only compared with others at it.
 * A curve holds the other three fields still, so its ends describe swings that almost never happen.
 * Another sample of swings moves a regular about 3 points. That is how steady the grade is, not how
   close it is to the hitter's true value.
-* 15 points is 0.77 runs per 100 swings here and 1.03 in Swing+.
+* 15 points is 0.77 runs per 100 swings here and 1.04 in Swing+.
 * `miss_distance` is filled in only on whiffs, so having it gives the result away.
 
 `swing_plus_bat_fit.py` refits it from `swing_plus.py --swings` files in about four minutes, with 7 GB of
@@ -467,9 +472,9 @@ the timing.
 python swing_changes.py savant/2025 savant/2026 --out changes.csv [--games games.parquet]
 ```
 
-Give it one export (a file or a folder) per season. Each hitter with 300 tracked swings from one side of
-the plate gets a row per season, split at the date that best divides it (`kind` = `within`), and one per
-pair of seasons in a row (`between`).
+Give it one export (a file or a folder) per season. Each hitter with 300 tracked swings gets a row per season,
+split at the date that best divides it (`kind` = `within`), and one per pair of seasons in a row (`between`).
+A switch hitter's sides are compared only with themselves, and each gets its own rows from 150 swings.
 
 1. **Same pitches.** Every swing is taken over the league's average swing for its location, count, both
    hands, season, and velocity by pitch family.
@@ -504,9 +509,11 @@ The last column is the median wait after a full step when checking after every g
 
 **Does it hold up?** (`swing_changes_check.py games.parquet`, about a minute)
 
-* Found on every other game and measured on the ones between, 98% of 331 changes moved the same way, at
-  69% of the size.
+* Found on every other game and measured on the ones between, 98% of 326 changes moved the same way, at
+  70% of the size.
 * 65% of a change within a season was still there the season after.
+* Sides with 150 to 299 swings hold up too: 97% of changes within a season and all of those between seasons
+  moved the same way in the other half of the games.
 
 **Swing+ does not decide any of it.** Every row has Swing+, Contact+ and Power+ (from `swing_plus_bat.py`)
 before and after, with a 95% margin, to say whether the change helped. It takes about 280 swings on each

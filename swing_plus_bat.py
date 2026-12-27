@@ -39,7 +39,8 @@ what it could become, and this is the last term of it:
 Every run of a swing's grade belongs to one part ({contact,power}_from_<part>): what the part adds,
 averaged over the orders in which the four could be put in (Shapley values).
 
-A hitter's grade is the average of their swings, and the plus scale is Stuff+'s:
+A hitter's grade is the average of their swings. A switch hitter has two swings, so each side of the
+plate is graded as a hitter of its own, here and in the fit. The plus scale is Stuff+'s:
 
     plus = 100 + 15 * (runs per 100 swings - mean) / sd
 
@@ -60,7 +61,7 @@ import pandas as pd
 
 import abs_2026
 import savant_swings
-from swing_plus import FULL, LEAGUE_SWINGS, spline
+from swing_plus import FULL, LEAGUE_SWINGS, UNIT, spline, switch_hitters
 
 HERE = Path(__file__).resolve().parent
 MODEL = HERE / "models" / "swing_plus_bat.npz"
@@ -261,12 +262,11 @@ class Model:
                            / self.meta["plus"][seg]["sd"] for seg, title in PLUS.items()})  # fmt: skip
 
 
-def hitters(graded: pd.DataFrame, by: tuple[str, ...] = ("season", "batter")) -> pd.DataFrame:
-    """The average of each hitter's swings (or of any other group of them), and one standard error
-    of Swing+: how far another sample of as many swings would move it."""
+def hitters(graded: pd.DataFrame, by: tuple[str, ...] = tuple(UNIT)) -> pd.DataFrame:
+    """The average of each hitter's swings from one side of the plate in a season (or of any other group
+    of them), and one standard error of Swing+: how far another sample of as many swings would move it."""
     g = graded.sort_values(["game_date", "at_bat_index", "pitch_number"], kind="stable").groupby(list(by), sort=True)
-    out = g.agg(name=("batter_name", "last"), team=("bat_team", "last"),
-                bats=("stand", lambda x: "S" if x.nunique() > 1 else x.iloc[0]), swings=("stand", "size"))  # fmt: skip
+    out = g.agg(name=("batter_name", "last"), team=("bat_team", "last"), swings=("game_date", "size"))
     values = [*PLUS.values(), *(c for c in graded if c.endswith("_runs") or "_from_" in c or c.startswith("p_")), *FIELDS]
     out[values] = g[values].mean()
     batted = [f"p_{o}" for o in MODELS["batted_ball"] if f"p_{o}" in graded]
@@ -274,21 +274,23 @@ def hitters(graded: pd.DataFrame, by: tuple[str, ...] = ("season", "batter")) ->
         by_ball = graded[batted].mul(graded["p_in_play"], axis=0).groupby([graded[c] for c in by]).sum()
         out[batted] = by_ball.div(g["p_in_play"].sum(), axis=0)
     out.insert(out.columns.get_loc("Swing+") + 1, "Swing+ SE", g["Swing+"].std() / np.sqrt(out["swings"]))
-    return out.reset_index()
+    out = out.reset_index().rename(columns={"stand": "bats"})
+    if "batter" in out:
+        out.insert(out.columns.get_loc("swings"), "switch_hitter", out["batter"].isin(switch_hitters(graded)))
+    return out
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("data", type=Path, help="Savant pitches: a .csv / .parquet file or a folder of them")
     ap.add_argument("--out", type=Path, help="one row per swing (.csv or .parquet)")
-    ap.add_argument("--hitters", type=Path, help="one row per hitter-season (.csv or .parquet)")
-    ap.add_argument("--by-side", action="store_true", help="--hitters: one row per side of the plate")
+    ap.add_argument("--hitters", type=Path, help="one row per season, hitter and side of the plate (.csv or .parquet)")
     ap.add_argument("--min-swings", type=int, default=1, help="--hitters: leave out smaller samples")
     ap.add_argument("--probs", action="store_true", help="add both models' outcome probabilities")
     a = ap.parse_args()
     s = swings(savant_swings.read(a.data))
     graded = Model.load().grade(s, a.probs)
-    d = hitters(graded, ("season", "batter", "stand") if a.by_side else ("season", "batter"))
+    d = hitters(graded)
     share = s.assign(ok=tracked(s)).groupby(["season", "batter"])["ok"].mean().rename("tracked_share")
     d = d.merge(share.reset_index(), on=["season", "batter"])
     d = d[(d["tracked_share"] >= FULL) & (d["swings"] >= a.min_swings)]
@@ -297,7 +299,7 @@ def main() -> None:
         if path:
             table.to_parquet(path, index=False) if path.suffix == ".parquet" else table.to_csv(
                 path, index=False, encoding="utf-8-sig")  # fmt: skip
-    print(f"{len(s):,} swings, {len(graded):,} graded, {len(d):,} hitter-seasons")
+    print(f"{len(s):,} swings, {len(graded):,} graded, {len(d):,} hitter-seasons by side of the plate")
     show = ["season", "name", "team", "bats", "swings", "Swing+", "Contact+", "Power+", "HR Power+", "swing_runs"]
     regulars = d[d["swings"] >= d["swings"].max() / 3]
     print(regulars.nlargest(15, "Swing+")[show].round(1).to_string(index=False))

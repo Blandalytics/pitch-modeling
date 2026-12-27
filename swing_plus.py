@@ -286,22 +286,6 @@ class Model:
             out[f"{seg}_var"] = left[:, q]
         return out
 
-    def combine(self, sides: pd.DataFrame, by=("season", "batter")) -> pd.DataFrame:
-        """A hitter's two sides, weighted by swings."""
-        d, w = sides.copy(), sides["swings"]
-        mean = [c for c in d if c.endswith("_runs") or "_from_" in c or c.startswith("result_")]
-        var = [c for c in d if c.endswith("_var")]
-        d[mean] = d[mean].mul(w, axis=0)
-        d[var] = d[var].mul(w**2, axis=0)
-        # name and team come from the side with more swings
-        g = d.sort_values("swings", kind="stable").groupby(list(by), sort=True)
-        out = g.agg(name=("name", "last"), team=("team", "last"), swings=("swings", "sum"),
-                    balls_in_play=("balls_in_play", "sum"))  # fmt: skip
-        out.insert(2, "bats", g["stand"].agg(lambda x: "S" if x.nunique() > 1 else x.iloc[0]))
-        out[mean] = g[mean].sum().div(out["swings"], axis=0)
-        out[var] = g[var].sum().div(out["swings"] ** 2, axis=0)
-        return out.reset_index()
-
     def plus(self, d: pd.DataFrame) -> pd.DataFrame:
         """Adds Swing+, Contact+ and Power+, and one standard error of each."""
         d = d.copy()
@@ -312,17 +296,23 @@ class Model:
         return d.drop(columns=[c for c in d if c.endswith("_var")])
 
 
-def leaderboard(s: pd.DataFrame, model: Model | None = None, by_side: bool = False) -> pd.DataFrame:
-    """One row per hitter-season (by_side: and side of the plate), best swing first."""
+def switch_hitters(s: pd.DataFrame, least: float = 0.02) -> set:
+    """Who bats from both sides. A side with under 2% of the swings is a stray at-bat or a slip in the data."""
+    share = s.groupby("batter")["stand"].agg(lambda x: x.value_counts(normalize=True).iloc[-1])
+    return set(share.index[share.between(least, 0.5)])
+
+
+def leaderboard(s: pd.DataFrame, model: Model | None = None) -> pd.DataFrame:
+    """One row per season, hitter and side of the plate, best swing first."""
     model = model or Model.load()
     seen = s.groupby(["season", "batter"])["tracked"].mean().rename("tracked_share").reset_index()
     d = model.grade(model.traits(s))
-    d = d.rename(columns={"stand": "bats"}).drop(columns=[c for c in d if c[:2] in ("c_", "p_")]) if by_side else (
-        model.combine(d.drop(columns=[c for c in d if c[:2] in ("c_", "p_")])))  # fmt: skip
+    d = d.rename(columns={"stand": "bats"}).drop(columns=[c for c in d if c[:2] in ("c_", "p_")])
+    d["switch_hitter"] = d["batter"].isin(switch_hitters(s))
     d = model.plus(d).merge(seen, on=["season", "batter"], how="left")
     d = d[d["tracked_share"] >= FULL]
-    first = ["season", "batter", "name", "team", "bats", "swings", "balls_in_play", "Swing+", "Contact+",
-             "Power+", "Swing+ SE", "Contact+ SE", "Power+ SE", "swing_runs", "contact_runs",
+    first = ["season", "batter", "name", "team", "bats", "switch_hitter", "swings", "balls_in_play", "Swing+",
+             "Contact+", "Power+", "Swing+ SE", "Contact+ SE", "Power+ SE", "swing_runs", "contact_runs",
              "power_runs"]  # fmt: skip
     d = d[first + [c for c in d if c not in first]]
     return d.sort_values(["season", "Swing+"], ascending=[True, False]).reset_index(drop=True)
@@ -332,8 +322,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("data", type=Path, help="Savant pitches: a .csv / .parquet file or a folder of them; "
                     "or swings already valued (--swings)")
-    ap.add_argument("--out", type=Path, required=True, help="one row per hitter-season (.csv or .parquet)")
-    ap.add_argument("--by-side", action="store_true", help="one row per side for switch hitters")
+    ap.add_argument("--out", type=Path, required=True,
+                    help="one row per season, hitter and side of the plate (.csv or .parquet)")  # fmt: skip
     ap.add_argument("--min-swings", type=int, default=1)
     ap.add_argument("--swings", type=Path, help="also write every swing's values (.parquet)")
     a = ap.parse_args()
@@ -341,10 +331,10 @@ def main() -> None:
     s = raw if "x_whiff" in raw else swings(raw)
     if a.swings:
         s.to_parquet(a.swings, index=False)
-    d = leaderboard(s, by_side=a.by_side)
+    d = leaderboard(s)
     d = d[d["swings"] >= a.min_swings].reset_index(drop=True)
     d.to_parquet(a.out, index=False) if a.out.suffix == ".parquet" else d.to_csv(a.out, index=False, encoding="utf-8-sig")
-    print(f"{len(s):,} swings, {len(d):,} hitter-seasons -> {a.out}")
+    print(f"{len(s):,} swings, {len(d):,} hitter-seasons by side of the plate -> {a.out}")
     show = ["season", "name", "team", "bats", "swings", "Swing+", "Contact+", "Power+", "swing_runs"]
     regulars = d[d["swings"] >= d["swings"].max() / 3]
     print(regulars.nlargest(15, "Swing+")[show].round(1).to_string(index=False))

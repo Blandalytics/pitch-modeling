@@ -3,8 +3,9 @@
     python swing_changes.py savant/2025 savant/2026 --out changes.csv [--games games.parquet]
 
 Give one Statcast export (a file or a folder) per season, or several seasons in one. Every hitter with
-MIN_SWINGS tracked swings from one side of the plate gets a row for each season, split at the date that
-best divides it, and one for each pair of seasons in a row.
+MIN_SWINGS tracked swings gets a row for each season, split at the date that best divides it, and one for
+each pair of seasons in a row. A switch hitter has two swings, so each side of the plate is compared only
+with itself, and gets its own rows once it has 2 * MIN_SIDE swings.
 
 1. Each swing is taken over the league's average swing on the same pitch: batter-relative location,
    count, both hands and season (the context of swing_plus_bat.py), and velocity by pitch family.
@@ -50,7 +51,7 @@ RAW = {"bat_speed": "bat_speed", "tilt": "tilt", "direction": "attack_direction"
 GRADES = {"swing_runs": "Swing+", "contact_runs": "Contact+", "power_runs": "Power+"}
 WHO = ["batter", "stand", "season"]
 SPEEDS = np.linspace(74, 100, 5)  # knots of the velocity curves, mph
-MIN_SWINGS = 300  # in a season, from one side of the plate
+MIN_SWINGS = 300  # by a hitter in a season
 MIN_SIDE = 75  # on each side of a split
 STEP = 1.0  # standard deviations between hitters
 SURE = 3.0  # standard errors
@@ -129,11 +130,12 @@ def noise(G: pd.DataFrame, cols: list[str]) -> np.ndarray:
 
 
 def seasons_of(G: pd.DataFrame) -> pd.DataFrame:
-    """One row per hitter, side and season: averages, for those with MIN_SWINGS."""
+    """One row per hitter, side and season: averages, for hitters with MIN_SWINGS and sides that can be split."""
     g = G.groupby(WHO)
     H = g[["n", *STATS, *GRADES]].sum().join(g[["batter_name", "bat_team"]].last()).reset_index()
     H[[*STATS, *GRADES]] = H[[*STATS, *GRADES]].div(H["n"], axis=0)
-    return H[H["n"] >= MIN_SWINGS].reset_index(drop=True)
+    both = H.groupby(["batter", "season"])["n"].transform("sum")
+    return H[(both >= MIN_SWINGS) & (H["n"] >= 2 * MIN_SIDE)].reset_index(drop=True)
 
 
 class Yardstick:
@@ -141,6 +143,7 @@ class Yardstick:
 
     def __init__(self, G: pd.DataFrame):
         H = seasons_of(G)
+        H = H[H["n"] >= MIN_SWINGS]
         full = G.merge(H[WHO], on=WHO)
         self.cov, self.grade_var = noise(full, STATS), np.diag(noise(full, list(GRADES)))
         X, w = H[STATS].to_numpy(), H["n"].to_numpy()
@@ -242,7 +245,9 @@ def find(G: pd.DataFrame, yard: Yardstick) -> pd.DataFrame:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("data", type=Path, nargs="+", help="Savant pitches, one file or folder at a time in memory")
-    ap.add_argument("--out", type=Path, help="one row per hitter-season and pair of seasons (.csv or .parquet)")
+    ap.add_argument(
+        "--out", type=Path, help="one row per side of a hitter, for seasons and pairs of them (.csv or .parquet)"
+    )
     ap.add_argument("--games", type=Path, help="one row per hitter and game: swings and sums (.parquet)")
     a = ap.parse_args()
     G = by_game(load(a.data))
