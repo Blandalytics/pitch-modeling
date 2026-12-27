@@ -458,6 +458,68 @@ memory, and prints most of these measurements. The comparison with the version b
 alternatives were run separately. Files written before those had an `observed` column need to be written
 again.
 
+## Swing Changes
+
+`swing_changes.py` finds which hitters changed their swing, when, and whether it was the bat's path or
+the timing.
+
+```bash
+python swing_changes.py savant/2025 savant/2026 --out changes.csv [--games games.parquet]
+```
+
+Give it one export (a file or a folder) per season. Each hitter with 300 tracked swings from one side of
+the plate gets a row per season, split at the date that best divides it (`kind` = `within`), and one per
+pair of seasons in a row (`between`).
+
+1. **Same pitches.** Every swing is taken over the league's average swing for its location, count, both
+   hands, season, and velocity by pitch family.
+2. **Path apart from timing.** The farther in front the ball is met, the more pulled (1.6° per inch) and
+   the more uphill (0.9°) the same swing reads. So attack direction and attack angle are read at equal
+   contact depth, and the depth is a stat of its own.
+3. **Same ballparks.** What visiting hitters read in a park, against their own other road games, comes off.
+4. **Games are the unit of noise**, so day-to-day wobble counts as noise. A doubleheader is one game.
+
+A stat has changed when it moved by a full step (one standard deviation between hitters) and by more than
+three standard errors. A split must also beat 99% of the best splits of the same games in random order.
+
+| `change` | what moved | within a season | between seasons |
+|---|---|---|---|
+| `path` | bat speed, tilt, or attack direction or angle at equal depth | 5% | 5% |
+| `timing` | contact depth | 7% | 4% |
+| `both` | both | 2% | 1% |
+| `none` | nothing by a full step | 86% | 89% |
+
+Being sure is not enough alone: about 9 in 10 regulars differ measurably from one season to the next.
+
+| stat | full step | swings to notice live |
+|---|---|---|
+| bat speed | 2.7 mph | 270 |
+| tilt | 3.7° | 45 |
+| attack direction, equal depth | 4.9° | 65 |
+| attack angle, equal depth | 4.0° | 90 |
+| contact depth | 3.3 in. | 310 |
+
+The last column is the median wait after a full step when checking after every game, with a false alarm in
+1 season out of 20.
+
+**Does it hold up?** (`swing_changes_check.py games.parquet`, about a minute)
+
+* Found on every other game and measured on the ones between, 98% of 331 changes moved the same way, at
+  69% of the size.
+* 65% of a change within a season was still there the season after.
+
+**Swing+ does not decide any of it.** Every row has Swing+, Contact+ and Power+ (from `swing_plus_bat.py`)
+before and after, with a 95% margin, to say whether the change helped. It takes about 280 swings on each
+side to see 15 points, so four in five changes within a season are too close to call.
+
+Limits:
+
+* It says what changed and when, not why. An injury, a new bat and a new approach can look alike.
+* One date per season. A slow drift gets a single date, and a second change is not reported.
+* A listed change is a little larger than the real one, because the largest are picked.
+* The control for velocity matters: without it, about 10% of the changes listed between seasons and 17% of
+  those within one came from the pitches a hitter saw, most of them labeled timing.
+
 ## How it works
 
 Four chained models cover the pitch outcomes:
@@ -503,6 +565,8 @@ batted-ball results) are valued with linear weights.
 | `swing_plus_fit.py` | fits Swing+ and measures it |
 | `swing_plus_bat.py`, `models/swing_plus_bat.npz` | a grade for every swing, from the bat's path alone |
 | `swing_plus_bat_fit.py` | fits it and measures it |
+| `swing_changes.py` | who changed their swing, when, and whether it was path or timing |
+| `swing_changes_check.py` | measures how far to trust it |
 | `savant_swings.py` | Statcast Search exports in the scorer's format, with bat tracking |
 | `hitter_charts.py`, `assets/` | the contour maps, with the page's font (DM Sans, OFL) and wordmark |
 | `site/hitter-heatmaps/` | the blandalytics.com/hitter-heatmaps/ page, and `build.py`, which makes its data from `hitter_response.py`'s output (the data itself is not kept here) |
