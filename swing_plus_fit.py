@@ -15,7 +15,8 @@
 4. The plus scale: 100 + 15 z over hitter-seasons, weighted by swings and 0.9^(last - season).
 
 Everything reported is for hitters the curves and weights did not see (10 folds of hitters), or,
-in the last table, for a season they did not see.
+in the last table, for a season they did not see. The exception is season to season, which compares
+the finished grades. Pairs are weighted by the harmonic mean of their swings.
 """
 
 from __future__ import annotations
@@ -139,6 +140,19 @@ def three(G, Y, i, j, w) -> dict[str, float]:
             "swing": corr(G[i].sum(1), Y[j].sum(1), w)}  # fmt: skip
 
 
+def season_to_season(d: pd.DataFrame) -> dict:
+    """Each hitter-season against the same hitter's next one, weighted by the harmonic mean of their
+    swings in the two, so that no minimum is needed."""
+    d = d.assign(runs=d["result_contact"] + d["result_power"])
+    p = d.merge(d.assign(season=d["season"] - 1), on=["season", "batter"], suffixes=("", "_next"))
+    w = (2 / (1 / p["swings"] + 1 / p["swings_next"])).to_numpy(float)
+    names = {"Swing+": "swing_runs", "Contact+": "contact_runs", "Power+": "power_runs", "runs": "runs",
+             "Contact runs": "result_contact", "Power runs": "result_power"}  # fmt: skip
+    v = {k: (p[c].to_numpy(float), p[f"{c}_next"].to_numpy(float)) for k, c in names.items()}
+    return {"pairs": len(p), "with itself": {k: corr(*x, w) for k, x in v.items()},
+            "with next season's runs": {k: corr(v[k][0], v["runs"][1], w) for k in ("Swing+", "runs")}}  # fmt: skip
+
+
 # ---- fit and measure -------------------------------------------------------------------------
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -248,6 +262,9 @@ def main() -> None:
     rep["table"] = table
     print(pd.DataFrame(table).T.round(3).to_string())
     print(f"errors are {rep['error_ratio']:.2f} times the size the standard error says")
+    rep["season_to_season"] = yearly = season_to_season(d)
+    print(f"\nSeason to season, {yearly['pairs']:,} pairs weighted by the harmonic mean of swings\n" + pd.DataFrame(
+        {k: yearly[k] for k in ("with itself", "with next season's runs")}).round(3).to_string())  # fmt: skip
 
     # by sample size: the first k swings of a half (random order) against the other half
     rng = np.random.default_rng(0)

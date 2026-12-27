@@ -261,7 +261,16 @@ hitter-seasons of 500+ swings.)
 | Swing+ against itself in the other half | .65 | .68 | .73 | .78 | .84 |
 
 The other half's runs are noisy themselves, so no measure could get past about .65 in the first
-table. From one season to the next (300+ swings in both), Swing+ correlates .80 with itself.
+table.
+
+Season to season, each hitter's pair of seasons is weighted by the harmonic mean of its swings, with
+no minimum (1,548 pairs):
+
+| correlation with itself next season | grade | runs |
+|---|---|---|
+| Swing | .80 | .54 |
+| Contact | .86 | .77 |
+| Power | .88 | .60 |
 
 **Left out**, because they add nothing once those ten are in: swing acceleration (what is left of it
 after bat speed predicts nothing, whether estimated per swing or taken from the swing-profiles page's
