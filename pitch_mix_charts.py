@@ -74,7 +74,7 @@ def draw(now: pm.Season, last: pm.Season | None, out: Path) -> None:
     text(LEFT, 0.795, "% Difference from Earlier Mix", 700, 16, WHITE)
 
     # ---- the line
-    ax = fig.add_axes([LEFT + 0.032, 0.155, 0.55, 0.58], facecolor=BACKGROUND)
+    ax = fig.add_axes([LEFT + 0.032, 0.155, 0.595, 0.58], facecolor=BACKGROUND)
     ax.spines[:].set_visible(False)
     ax.tick_params(length=0, pad=8)
     end, top = x[-1] * 1.015, max(40, np.ceil((np.nanmax(y) + 14) / 5) * 5)
@@ -100,9 +100,6 @@ def draw(now: pm.Season, last: pm.Season | None, out: Path) -> None:
                                                 (when, 0.062 * top, 400, 14, SOFT, 8)):  # fmt: skip
             ax.annotate(s, (hit, top - down), xytext=(gap, -1), textcoords="offset points", color=color,
                         ha=side, va="top", zorder=z, bbox=behind, **font(weight, size))  # fmt: skip
-    if not np.isnan(y[-1]):
-        ax.annotate(f"{y[-1]:.0f}%", (x[-1], y[-1]), xytext=(16, 0), textcoords="offset points", color=WHITE,
-                    zorder=8, va="center", annotation_clip=False, bbox=behind, **font(700, 19))  # fmt: skip
 
     # ---- the table
     began = [now.dates[now.outing(start + 1)] for _, start in found]
