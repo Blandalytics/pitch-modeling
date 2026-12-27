@@ -232,15 +232,16 @@ of back-to-back seasons, 2023-26, 500 or more pitches in each (`--validate`):
 
 ## Pitch Mix Changes
 
-Which pitchers are throwing a different mix from their own earlier one, and since when.
+Which pitchers are throwing a different mix from their own earlier one, and since when, for each time it
+changed in a season.
 
 ```bash
 python pitch_mix.py statfast_2025.parquet statfast_2026.parquet --out mix_alerts_2026.csv
-python pitch_mix_charts.py statfast_2025.parquet statfast_2026.parquet --pitcher "Joey Cantillo" --out charts/
+python pitch_mix_charts.py statfast_2025.parquet statfast_2026.parquet --pitcher "Antonio Senzatela" --out charts/
 python pitch_mix.py statfast_2023.parquet ... statfast_2026.parquet --validate
 ```
 
-![Joey Cantillo's % difference from their earlier mix by pitch, with the alert on June 20, 2026](assets/example_mix.png)
+![Antonio Senzatela's % difference from their earlier mix by pitch, with alerts on May 3 and August 27, 2026](assets/example_mix.png)
 
 **The difference** is the share of a pitcher's pitches that went to a different pitch type. A pitch that
 kept its velocity and movement but changed its label doesn't count, and one that is close counts in part.
@@ -253,8 +254,13 @@ fewer than 100 pitches last season have only their own, so their line starts aro
 everything since that outing against everything before it. It only uses the pitches so far.
 
 **The alert** is the 75th straight pitch at 27.5% or more, from pitch 200 on. It needs no scoring, only
-pitch types, `release_speed`, `hb`, `ivb` and the pitches' order. On 1,420 pitcher-seasons, 2024-26, of
-500 or more pitches (`--validate`):
+pitch types, `release_speed`, `hb`, `ivb` and the pitches' order.
+
+**After an alert** the mix since the change is the earlier mix, last season no longer counts, and the
+search starts over. The alert list has a row for each change, and *Difference Since* is the whole mix from
+one change to the next against the one before it.
+
+On 1,420 pitcher-seasons, 2024-26, of 500 or more pitches, a pitcher's first alert (`--validate`):
 
 | rule | alerts | lasted | caught | caught, midseason |
 |---|---|---|---|---|
@@ -270,18 +276,29 @@ pitch types, `release_speed`, `hb`, `ivb` and the pitches' order. On 1,420 pitch
 the one before the change. *Caught*: of the pitchers 25% or more from last season's mix over the season,
 or from their own earlier mix from some outing through the end. *Midseason* is the second kind only.
 
+A second alert is uncommon. Of the 166 pitcher-seasons with 500 or more pitches after the first change
+began, 23 (14%) had one, against 2% with those outings in random order. 15 of the 19 that could be checked
+lasted, and 14 of 20 real second changes were caught. Those are small samples.
+
 * **An alert means the mix is different now**, not that the change will last or that it helps.
 * **The rule was picked on 2024-25**, where .85 lasted and .82 were caught. 2026 was weaker: 65 alerts, .79
   lasted, .70 caught.
 * **Changes from last season that build slowly or stay near the line can be missed.** Last season is only
   there for the start of the year, and a possible change that hasn't set off the alert in 600 pitches is
-  let go. The line can drop or flicker when that happens.
+  let go. The line can drop when that happens.
+* **A second alert takes about 375 pitches** from the start of the change before it, so late changes are
+  missed.
 * `--min` sets the fewest pitches this season. The default, 200, is for use during a season. The rule was
   only tested on pitchers who reached 500.
 
-On the chart, the dashed line is the alert's 27.5%. The table is the usage before and since the change, or
-last season against this one if the change was there from the start or there was none. Under it are the
-types whose usage moved by more than 10 points, over the last 200 pitches.
+On the chart, the dashed line is the alert's 27.5%. The line starts over after each alert, once there are
+enough pitches of the new mix to compare with, and is not drawn if it would be under 100 pitches long. It
+also leaves out possible changes that came and went within 50 pitches. Neither affects the alerts.
+
+The table is the usage before and since the change, or since each one if there are more, with moves of more
+than 10 points in bold. If there was no change, or the only one was there from the start, it is last season
+against this one. Under it are the types that moved by more than 10 points, or the two that moved the most
+if fewer did, over the last 200 pitches. Last season fills those until there are 200.
 
 ## How it works
 
