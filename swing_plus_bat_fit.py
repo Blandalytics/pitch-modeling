@@ -129,10 +129,10 @@ class Fit:
         Q[k, k] = self.ridge
         return Q
 
-    def stage(self, on: np.ndarray, yes: np.ndarray, lam: float, share: float = HITTER):
+    def stage(self, on: np.ndarray, yes: np.ndarray, lam: float, share: float = HITTER, passes: int = 2):
         """One logit, for each set of groups in keeps: the bat path's coefficients (K, keeps), the
         league's log-odds by context (contexts, keeps), its index by context, by coefficient, and how
-        much the last step still moved a row's log-odds."""
+        much the last step still moved a row's log-odds. passes: steps from the fit to everyone to each set's."""
         K, G, rng = self.K, max(self.group) + 1, np.random.default_rng(0)
         n, rate = on.sum(), yes[on].mean()
         b = np.zeros(self.D)
@@ -201,13 +201,13 @@ class Fit:
             if moved < 0.01:
                 break
 
-        # each set of groups: a step from the fit to everyone, then one that corrects it
+        # each set of groups: a step from the fit to everyone, then one or more that correct it
         B, inverse, moved = np.repeat(b[:, None], len(self.keeps), 1), [], np.zeros(len(self.keeps))
         for j, keep in enumerate(self.keeps):
             A = H[keep].sum(0) + Q
             A[:K, :K] += pull[j][0]
             inverse.append(np.linalg.inv(A))
-        for again in (False, True):
+        for again in range(passes):
             if again:
                 g = np.zeros((G, self.D, len(self.keeps)))
                 for k, _, Z, y in self.rows(on, yes):
@@ -217,7 +217,7 @@ class Fit:
                 slope[:K] += pull[j][1] - pull[j][0] @ B[:K, j]
                 step = inverse[j] @ slope
                 B[:, j] += step
-                moved[j] = np.sqrt(step @ H[keep].sum(0) @ step / size[keep].sum())
+                moved[j] = np.sqrt(max(step @ H[keep].sum(0) @ step, 0) / size[keep].sum())
         gather = [np.linalg.solve(A[K:, K:] + np.diag(self.ridge), A[K:, :K])
                   for A in (H[keep].sum(0) for keep in self.keeps)]  # fmt: skip
         league = np.stack([B[K:, j] + gather[j] @ B[:K, j] for j in range(len(self.keeps))], 1)

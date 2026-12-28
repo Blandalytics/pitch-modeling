@@ -474,6 +474,12 @@ memory, and prints most of these measurements. The comparison with the version b
 alternatives were run separately. Files written before those had an `observed` column need to be written
 again.
 
+**For testing projections**, don't use the shipped model: it has seen every season through 2026, and the seasons
+on both sides of each hitter's. `swing_plus_bat_backtest.py 2025 ...` fits one that knows only the seasons before
+2025 and writes each hitter's chances of an out, single, double, triple and home run per ball in play, less the
+league's on the same pitches. There is a row for each earlier season and one for each of four dates in the target
+season. Every hitter is scored by a fit without them.
+
 ## Swing Changes
 
 `swing_changes.py` finds which hitters changed their swing, when, and whether it was the bat's path or
@@ -583,6 +589,7 @@ batted-ball results) are valued with linear weights.
 | `swing_plus_fit.py` | fits Swing+ and measures it |
 | `swing_plus_bat.py`, `models/swing_plus_bat.npz` | a grade for every swing, from the bat's path alone |
 | `swing_plus_bat_fit.py` | fits it and measures it |
+| `swing_plus_bat_backtest.py` | hitters' rates from models that know only earlier seasons |
 | `swing_changes.py` | who changed their swing, when, and whether it was path or timing |
 | `swing_changes_check.py` | measures how far to trust it |
 | `savant_swings.py` | Statcast Search exports in the scorer's format, with bat tracking |
