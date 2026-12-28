@@ -9,7 +9,7 @@ fitted to the other nine folds' scores, each from a fit without that fold and wi
 
 season_TARGET.parquet has one row per earlier season, hitter and side of the plate; asof_TARGET.parquet the
 target season's swings up to each of DATES. A rate is per ball in play: the chances of the hitter's swings, less
-the league's on the same pitches. In rows of a few swings a league rate can be exactly 0, so don't divide by it.
+the league's on the same pitches. A league rate can be exactly 0 in rows of a few swings.
 """
 
 from __future__ import annotations
