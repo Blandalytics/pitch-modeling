@@ -1,12 +1,12 @@
-"""Overpower Score: how thoroughly a pitcher's pitches beat hitters, from pitch outcomes alone.
+"""STUD%: how thoroughly a pitcher's pitches beat hitters, from pitch outcomes alone.
 
-    Overpower = 100 x (whiffs + 1/2 called strikes + 1/3 fouls - 1/2 hard hits) / pitches
+    STUD% = 100 x (whiffs + 1/2 called strikes + 1/3 fouls - 1/2 hard hits) / pitches
 
 A hard hit is a ball in play at 95+ mph (Statcast's hard-hit cutoff). Balls and all other
-balls in play score 0. League average is 22.9 (2023-26; 22.8 in 2026).
+balls in play score 0. League average is 22.9% (2023-26; 22.8% in 2026).
 
-    python overpower.py savant.csv [more files] --season 2026 --min 500 --out board.csv
-    python overpower.py savant.csv --by pitch_type --min 200
+    python stud.py savant.csv [more files] --season 2026 --min 500 --out board.csv
+    python stud.py savant.csv --by pitch_type --min 200
 
 Input is Baseball Savant's Statcast search export (.csv or .parquet), one row per pitch.
 """
@@ -36,24 +36,24 @@ def classify(df: pd.DataFrame) -> pd.Series:
 
 
 def score(df: pd.DataFrame) -> pd.DataFrame:
-    """The scored pitches, with their `outcome` and `overpower` points (-1/2 to 1)."""
+    """The scored pitches, with their `outcome` and `stud` points (-1/2 to 1)."""
     df = df.assign(outcome=classify(df))
     df = df[df["outcome"].notna()]
-    return df.assign(overpower=df["outcome"].map(WEIGHTS).astype(float))
+    return df.assign(stud=df["outcome"].map(WEIGHTS).astype(float))
 
 
 def leaderboard(scored: pd.DataFrame, keys: list[str], min_pitches: int = 1) -> pd.DataFrame:
-    """Overpower Score and its parts, all per 100 pitches; `se` is the score's sampling error."""
+    """STUD% (`stud_pct`) and its parts, all per 100 pitches; `se` is STUD%'s sampling error."""
     g = scored.groupby(keys, observed=True)
-    board = g.agg(name=("player_name", "last"), pitches=("overpower", "size"),
-                  overpower=("overpower", "mean"), sd=("overpower", "std"))  # fmt: skip
+    board = g.agg(name=("player_name", "last"), pitches=("stud", "size"),
+                  stud_pct=("stud", "mean"), sd=("stud", "std"))  # fmt: skip
     board["se"] = board.pop("sd") / np.sqrt(board["pitches"])
     for o in ("whiff", "called_strike", "foul", "hard_hit"):
         board[o] = (scored["outcome"] == o).groupby([scored[k] for k in keys], observed=True).mean()
-    rates = ["overpower", "se", "whiff", "called_strike", "foul", "hard_hit"]
+    rates = ["stud_pct", "se", "whiff", "called_strike", "foul", "hard_hit"]
     board[rates] *= 100
     board = board[board["pitches"] >= min_pitches]
-    return board.sort_values("overpower", ascending=False).reset_index()
+    return board.sort_values("stud_pct", ascending=False).reset_index()
 
 
 def read(path: str) -> pd.DataFrame:
