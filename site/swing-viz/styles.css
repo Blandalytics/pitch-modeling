@@ -19,7 +19,7 @@ html { background: var(--surface-1); color-scheme: dark; -webkit-text-size-adjus
 body { margin: 0; font: 400 16px/1.65 var(--font-body); letter-spacing: 0.01em; color: var(--text-nav); }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url("atmosphere.webp") center top / cover no-repeat, var(--surface-1); }
 h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
-.page { max-width: 1360px; margin: 0 auto; padding: 32px 24px 48px; display: grid; gap: 24px; }
+.page { max-width: 940px; margin: 0 auto; padding: 32px 24px 48px; display: grid; gap: 24px; }
 
 .plpd-page-header { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px 24px; }
 .plpd-page-header__title { font-family: var(--font-display); font-size: 36px; font-weight: 700; line-height: 36px; letter-spacing: 0; color: var(--brand-cyan); }
@@ -48,7 +48,6 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 
 .status { font-size: 16px; }
 
-.layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 40px; align-items: start; }
 .card { padding: 24px; border-radius: var(--radius-2xl); background: linear-gradient(180deg, var(--overlay-white-08), var(--overlay-white-03) 60%); box-shadow: inset 0 0 0 1px var(--overlay-white-13); }
 .top { display: grid; grid-template-columns: auto 1fr; gap: 20px 32px; align-items: start; }
 .top h2 { font: 700 28px/1.2 var(--font-display); letter-spacing: 0; color: var(--brand-cyan-header); }
@@ -64,9 +63,6 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 .grades > div:first-child dd { font-size: 64px; line-height: 60px; letter-spacing: -0.02em; }
 
 .traits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 36px; }
-/* The bat speed options, beside the card and not on it */
-.demos { display: grid; gap: 28px; padding-top: 24px; }
-.demos h2 { font: 700 20px/24px var(--font-display); letter-spacing: 0; color: var(--brand-cyan-header); }
 .trait { display: flex; flex-direction: column; }
 .trait header { margin-bottom: 14px; }
 .trait h3 { font: 700 17px/22px var(--font-display); letter-spacing: 0; color: var(--text-player); }
@@ -91,8 +87,7 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 .mark { stroke: var(--brand-cyan); stroke-width: 2.5; stroke-linecap: round; }
 .path { stroke: var(--brand-cyan); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .bat { stroke: var(--brand-cyan); stroke-width: 2; stroke-linejoin: round; fill: color-mix(in srgb, var(--brand-cyan) 22%, var(--surface-2)); }
-.echo { stroke: var(--brand-cyan); stroke-width: 1.5; stroke-linejoin: round; fill: none; }
-.echo0 { opacity: 0.12; } .echo1 { opacity: 0.22; } .echo2 { opacity: 0.36; } .echo3 { opacity: 0.55; }
+.wake { fill: url("#wake"); }
 .wake0 { stop-color: var(--brand-cyan); stop-opacity: 0; } .wake1 { stop-color: var(--brand-cyan); stop-opacity: 0.42; }
 .level { stroke: var(--overlay-white-50); stroke-width: 1; }
 .faint { stroke: var(--overlay-white-32); stroke-width: 1; fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -108,21 +103,18 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 .plpd-tooltip dd { margin: 0; text-align: right; font-weight: 500; color: var(--base-white); }
 
 /* The figures stay wide enough for their labels to read at 12px. */
-@media (max-width: 1239px) {
-  .layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 859px) {
   .top { grid-template-columns: 1fr; gap: 12px; }
   .legend { justify-content: flex-start; padding-top: 0; }
   .grades { margin-top: 12px; }
-  .traits { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 759px) {
   .page { padding: 20px 12px 32px; gap: 20px; }
   .plpd-page-header__title { font-size: 30px; line-height: 32px; }
   .wordmark { width: 128px; }
   .plpd-autocomplete { width: 100%; }
-  .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .card { padding: 20px 12px 24px; }
-  .demos { padding: 16px 12px 0; }
+  .traits { grid-template-columns: minmax(0, 1fr); }
   .legend { gap: 4px 12px; font-size: 13px; }
   .legend li { gap: 6px; }
 }
