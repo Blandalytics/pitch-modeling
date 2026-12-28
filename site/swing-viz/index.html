@@ -23,10 +23,10 @@
     <div class="plpd-autocomplete">
       <div class="plpd-autocomplete__input">
         <svg class="plpd-autocomplete__icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
-        <input class="plpd-autocomplete__field" id="find" type="text" placeholder="Find a hitter" aria-label="Find a Hitter" autocomplete="off" spellcheck="false"
+        <input class="plpd-autocomplete__field" id="find" type="text" placeholder="Find a hitter" aria-label="Find a Hitter" autocomplete="off" autocorrect="off" spellcheck="false"
           role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="found">
       </div>
-      <div class="plpd-autocomplete__menu" id="found" role="listbox" aria-label="Hitters" hidden></div>
+      <div class="plpd-autocomplete__menu" id="found" role="listbox" tabindex="-1" aria-label="Hitters" hidden></div>
     </div>
     <div class="plpd-pair" id="bats" role="group" aria-label="Bats" hidden></div>
   </div>

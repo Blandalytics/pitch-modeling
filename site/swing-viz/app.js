@@ -2,7 +2,7 @@
 (async () => {
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const plain = (s) => s.normalize("NFD").toLowerCase().replace(/[^a-z0-9\s]/g, ""); // so accents, curly quotes and dots don't matter
   const { W, H, TRAITS, CARD } = Charts;
   const GRADES = ["Swing+", "Contact+", "Power+"];
   const RATES = [ // good: which way helps the hitter
@@ -109,13 +109,15 @@
   const take = (h) => { if (h) { choose(h); field.value = ""; close(); field.blur(); } };
   field.addEventListener("focus", search);
   field.addEventListener("input", search);
-  field.addEventListener("blur", close);
+  field.addEventListener("click", () => { if (menu.hidden) search(); });
+  // Not on the field's blur: an iPhone blurs it as a tap on the list lands, and the list has to still be there.
+  for (const type of ["pointerdown", "focusin"]) document.addEventListener(type, (e) => { if (!e.target.closest?.(".plpd-autocomplete")) close(); });
   field.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (menu.hidden) search(); else if (hits.length) mark((active + (e.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length); }
     else if (e.key === "Enter") take(hits[active]);
     else if (e.key === "Escape") close();
   });
-  menu.addEventListener("pointerdown", (e) => e.preventDefault()); // keeps the field focused until the click lands
+  menu.addEventListener("mousedown", (e) => e.preventDefault()); // so the arrow keys still work after a click on the scrollbar
   menu.addEventListener("click", (e) => { const o = e.target.closest("[role=option]"); if (o) take(hits[+o.id.slice(3)]); });
 
   // ---------- tooltips ----------
