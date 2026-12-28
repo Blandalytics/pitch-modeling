@@ -48,8 +48,8 @@ const Card = (() => {
     return text("name", 45, y, h.name, ` font-size="${Math.min(most, fit / [...h.name].length).toFixed(1)}"`)
       + `<image href="${logo}" x="${x}" y="${top}" width="${wide}" height="${(wide * 178 / 928).toFixed(1)}"/>` + text("bio", 48, L.bio, `${h.bats}HB - ${season}`)
       + `<rect class="band" x="48" y="${k - 22}" width="44" height="24" rx="4"/>` + text("key", 104, k, "90% of Hitters")
-      + `<g class="better">${triangle(338, k - 10, true)}</g>` + text("key", 376, k, "Better")
-      + `<g class="worse">${triangle(491, k - 10, false)}</g>` + text("key", 529, k, "Worse");
+      + `<g class="better">${triangle(338, k - 10, true)}${text("key", 376, k, "Better")}</g>`
+      + `<g class="worse">${triangle(491, k - 10, false)}${text("key", 529, k, "Worse")}</g>`;
   }
 
   // grades: each of GRADES' value and which of STEPS it is on
