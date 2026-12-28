@@ -6,8 +6,8 @@ const Card = (() => {
   const { W: FW, TRAITS, FIGURES } = Charts;
   const LEFT = 15, BOX = 735, TALL = 687; // the page's margin, and a part's box
   const LAYOUTS = { // name: its line, its largest size, and that size times its letters
-    wide: { W: 1500, H: 2000, name: [124, 150, 1230], bio: 176, key: [217, 258], logo: [1035, 108, 435], models: [300, 526], rows: [567, 1295], across: 2 },
-    tall: { W: 750, H: 3540, name: [118, 120, 1110], bio: 190, key: [250, 292], logo: [445, 146, 290], models: [340, 566], rows: [612, 1349, 2086, 2823], across: 1 },
+    wide: { W: 1500, H: 2000, name: [124, 150, 1230], bio: 182, key: [223, 264], logo: [1035, 111, 435], models: [306, 532], rows: [572, 1298], across: 2 },
+    tall: { W: 750, H: 3540, name: [118, 120, 1110], bio: 190, key: [250, 292], logo: [445, 152, 290], models: [340, 566], rows: [612, 1349, 2086, 2823], across: 1 },
   };
   LAYOUTS.one = { ...LAYOUTS.tall, H: 1329, rows: [612] }; // the tall one down to its first box, for an image of a single part
   const SCALE = (BOX - 51) / FW; // a figure's size in its box
