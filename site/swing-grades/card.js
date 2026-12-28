@@ -6,10 +6,10 @@ const Card = (() => {
   const { W: FW, TRAITS, FIGURES } = Charts;
   const LEFT = 15, BOX = 735, TALL = 687; // the page's margin, and a part's box
   const LAYOUTS = { // name: its line, its largest size, and that size times its letters
-    wide: { W: 1500, H: 2000, name: [130, 150, 1230], bio: 187, key: 231, logo: [1035, 97, 435], models: [278, 504], rows: [550, 1283], across: 2 },
-    tall: { W: 750, H: 3498, name: [118, 120, 1110], bio: 190, key: 250, logo: [445, 146, 290], models: [298, 524], rows: [570, 1307, 2044, 2781], across: 1 },
+    wide: { W: 1500, H: 2000, name: [124, 150, 1230], bio: 182, key: [223, 264], logo: [1035, 111, 435], models: [306, 532], rows: [572, 1298], across: 2 },
+    tall: { W: 750, H: 3540, name: [118, 120, 1110], bio: 190, key: [250, 292], logo: [445, 152, 290], models: [340, 566], rows: [612, 1349, 2086, 2823], across: 1 },
   };
-  LAYOUTS.one = { ...LAYOUTS.tall, H: 1287, rows: [570] }; // the tall one down to its first box, for an image of a single part
+  LAYOUTS.one = { ...LAYOUTS.tall, H: 1329, rows: [612] }; // the tall one down to its first box, for an image of a single part
   const SCALE = (BOX - 51) / FW; // a figure's size in its box
 
   const GRADES = ["Contact+", "Power+", "Swing+"]; // the last sums up the other two, as PLV does on the pitcher cards
@@ -44,12 +44,13 @@ const Card = (() => {
   });
 
   function header(L, h, season, logo) {
-    const [y, most, fit] = L.name, [x, top, wide] = L.logo, k = L.key;
+    const [y, most, fit] = L.name, [x, top, wide] = L.logo, [k1, k2] = L.key;
     return text("name", 45, y, h.name, ` font-size="${Math.min(most, fit / [...h.name].length).toFixed(1)}"`)
       + `<image href="${logo}" x="${x}" y="${top}" width="${wide}" height="${(wide * 178 / 928).toFixed(1)}"/>` + text("bio", 48, L.bio, `${h.bats}HB - ${season}`)
-      + `<rect class="band" x="48" y="${k - 22}" width="44" height="24" rx="4"/>` + text("key", 104, k, "90% of Hitters")
-      + `<g class="better">${triangle(338, k - 10, true)}${text("key", 376, k, "Better")}</g>`
-      + `<g class="worse">${triangle(491, k - 10, false)}${text("key", 529, k, "Worse")}</g>`;
+      + `<path class="mean" d="M48 ${k1 - 10}h44"/>` + text("key", 104, k1, "MLB Avg")
+      + `<rect class="band" x="258" y="${k1 - 22}" width="44" height="24" rx="4"/>` + text("key", 314, k1, "90% of Hitters")
+      + `<g class="better">${triangle(57, k2 - 10, true)}${text("key", 104, k2, "Better")}</g>`
+      + `<g class="worse">${triangle(267, k2 - 10, false)}${text("key", 314, k2, "Worse")}</g>`;
   }
 
   // grades: each of GRADES' value and which of STEPS it is on
@@ -110,6 +111,7 @@ const Card = (() => {
 .swing-card .hit { fill: transparent; }
 .swing-card .track { fill: #ffffff14; }
 .swing-card .band { fill: #ffffff40; }
+.swing-card .mean { stroke: #fff; stroke-width: 3.8; stroke-dasharray: 7 5.33; } /* the key's sample of .avg, at the size it is on the card */
 .swing-card .avg { stroke: #fff; stroke-width: 2; stroke-dasharray: 4 3; fill: none; }
 .swing-card .path { stroke: var(--cyan); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .swing-card .bat { stroke: var(--cyan); stroke-linejoin: round; fill: #33556c; }
@@ -151,7 +153,7 @@ const Card = (() => {
     return kept;
   }
   // A PNG of the wide card, whichever one the page shows: 3000 by 4000. With `only`, the header, the grades and that one
-  // of FIGURES: 2250 by 3861.
+  // of FIGURES: 2250 by 3987.
   async function png(card, only = null) {
     const layout = only === null ? "wide" : "one", k = only === null ? 2 : 3;
     const [more, logo] = await assets(card.logo), { W, H } = LAYOUTS[layout];
