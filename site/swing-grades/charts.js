@@ -1,11 +1,11 @@
-/* Swing Viz's figures. Each one is drawn 360 by 220 from the hitter's own numbers, and every angle on it is the
-   true angle.
+/* The Swing Grades card's figures (card.js draws it). Each one is drawn 360 by 222 from the hitter's own numbers, and every
+   angle on it is the true angle.
 
    Drawings are for a right-handed bat and mirrored for a left-handed one. Shapes go through `flip`, which
    mirrors them; words go through `text`, which mirrors where they sit but not how they read. Bat speed has no
    left or right of its own, so its dial always runs slow to fast, left to right. */
 const Charts = (() => {
-  const W = 360, H = 220;
+  const W = 360, H = 222;
   const BAT = 34, SWEET = 28, TAPER = 22; // inches from the knob: the end, the sweet spot Statcast tracks, where the barrel starts
   const BARREL = 1.25, SWEET_R = 1.19, BALL = 1.45; // radii, inches: the barrel end on, the bat at its sweet spot, the ball
   const CAP = 1.25; // half an arrow's width in px, so one that starts at the bat stays outside its outline
@@ -40,7 +40,7 @@ const Charts = (() => {
 
   // A bat turned `deg`, with the point `from` inches up from the knob at x, y.
   const bat = (cls, x, y, deg, k, from) =>
-    `<path class="${cls}" d="${batPath}" transform="translate(${f(x)} ${f(y)}) rotate(${f(deg)}) scale(${k}) translate(${-from} 0)"/>`;
+    `<path class="${cls}" stroke-width="${f(2 / k)}" d="${batPath}" transform="translate(${f(x)} ${f(y)}) rotate(${f(deg)}) scale(${k}) translate(${-from} 0)"/>`;
   const line = (cls, a, b) => `<line class="${cls}" x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}"/>`;
   const circle = (cls, x, y, r) => `<circle class="${cls}" cx="${f(x)}" cy="${f(y)}" r="${f(r)}"/>`;
   const ring = (cls, cx, cy, r0, r1, a0, a1) => {
@@ -85,57 +85,54 @@ const Charts = (() => {
      tip. The barrel leaves a wake over the ground it just covered, brightest at the bat, so it reads as swinging
      toward the faster numbers. */
   function speed(v, { avg, p5, p95 }, _, T) {
-    const [cx, cy] = [180, 172], k = 3.8, turn = (s) => 180 + 180 * (clamp(s, T.domain) - T.domain[0]) / (T.domain[1] - T.domain[0]);
+    const [cx, cy] = [180, 190], k = 3.96, turn = (s) => 180 + 180 * (clamp(s, T.domain) - T.domain[0]) / (T.domain[1] - T.domain[0]);
     const tick = turn(avg), deg = turn(v), from = Math.max(180, deg - 64), mid = (a) => polar(cx, cy, (TAPER + BAT) / 2 * k, a);
     const [[x1, y1], [x2, y2]] = [mid(from), mid(deg)];
     const wake = deg - from < 1 ? "" : `<linearGradient id="wake" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop class="wake0" offset="0"/><stop class="wake1" offset="1"/></linearGradient>`
       + ring("wake", cx, cy, f(TAPER * k), f(BAT * k), from, deg);
-    return ring("track", cx, cy, 138, 150, 180, 360) + ring("band", cx, cy, 138, 150, turn(p5), turn(p95))
-      + line("avg", polar(cx, cy, 134, tick), polar(cx, cy, 154, tick)) + wake + bat("bat", cx, cy, deg, k, 0)
-      + text(false, "note", polar(cx, cy, 160, tick)[0], 11, "middle", `MLB Avg ${T.short(avg)}`)
-      + text(false, "axis", cx - 144, cy + 18, "middle", T.domain[0]) + text(false, "axis", cx + 144, cy + 18, "middle", T.domain[1])
-      + text(false, "value", cx, 212, "middle", T.say(v));
+    return ring("track", cx, cy, 144, 156, 180, 360) + ring("band", cx, cy, 144, 156, turn(p5), turn(p95))
+      + line("avg", polar(cx, cy, 140, tick), polar(cx, cy, 160, tick)) + wake + bat("bat", cx, cy, deg, k, 0)
+      + text(false, "note", polar(cx, cy, 166, tick)[0], 24, "middle", `MLB Avg ${T.short(avg)}`)
+      + text(false, "axis", cx - 150, cy + 20, "middle", T.domain[0]) + text(false, "axis", cx + 150, cy + 20, "middle", T.domain[1]);
   }
 
   // From above, center field up: the bat at contact, the way its sweet spot is moving, and the way other hitters' move.
   function direction(v, { avg, p5, p95 }, lefty, T) {
-    const [cx, cy] = [206, 166], r = 126, k = 5.4, up = (a) => clamp(a, T.domain) - 90, side = v <= avg ? 1 : -1;
-    const note = cx + side * (side > 0 ? r * Math.tan(rad(p95)) * 0.66 + 10 : -r * Math.tan(rad(p5)) * 0.66 + 10);
+    const [cx, cy] = [212, 169], r = 157, k = 6.3, up = (a) => clamp(a, T.domain) - 90, side = v <= avg ? 1 : -1, high = 108;
+    const note = cx + side * (high * Math.tan(rad(side > 0 ? p95 : -p5)) + 9); // beside the band, on the side the hitter isn't
     return flip(lefty, `<path class="faint" d="M${polar(cx, cy, r, -135).join(" ")}A${r} ${r} 0 0 1 ${polar(cx, cy, r, -45).join(" ")}L${cx} ${cy}Z"/>`
       + ring("band", cx, cy, 0, r, up(p5), up(p95)) + line("avg", [cx, cy], polar(cx, cy, r, up(avg)))
       + arrow("path", polar(cx, cy, SWEET_R * k + CAP, up(v)), polar(cx, cy, r, up(v))) + bat("bat", cx, cy, clamp(v, T.domain), k, SWEET))
-      + text(lefty, "value", polar(cx, cy, r + 14, up(v))[0], 26, "middle", T.say(v)) + text(lefty, "note", note, cy - 82, side > 0 ? "start" : "end", "MLB Avg");
+      + text(lefty, "note", note, cy - high, side > 0 ? "start" : "end", "MLB Avg");
   }
 
   // From the side, facing the hitter: the pitch comes down to the ball from one side, the bat comes up to it from the
   // other. The bat and ball are end on and to the same scale.
   function angle(v, { avg, p5, p95 }, lefty, T, pitch) {
-    const [cx, cy] = [240, 90], turn = (a) => 180 - clamp(a, T.domain), k = 9.4, label = polar(cx, cy, 172, turn(avg));
-    const start = polar(cx, cy, 131, turn(v)), end = polar(cx, cy, (BALL + 0.5) * k, turn(v));
-    return flip(lefty, line("level", [82, cy], [346, cy]) + ring("track", cx, cy, 150, 162, turn(T.domain[1]), turn(T.domain[0]))
-      + ring("band", cx, cy, 150, 162, turn(p95), turn(p5)) + line("avg", polar(cx, cy, 146, turn(avg)), polar(cx, cy, 166, turn(avg)))
-      + [84, 56, 28].map((d, i) => circle(`ball ghost${i}`, ...polar(cx, cy, d, -pitch), BALL * k)).join("") + circle("ball", cx, cy, BALL * k)
+    const [cx, cy] = [242, 100], turn = (a) => 180 - clamp(a, T.domain), k = 10.6, label = polar(cx, cy, 171, turn(avg));
+    const start = polar(cx, cy, 130, turn(v)), end = polar(cx, cy, (BALL + 0.5) * k, turn(v));
+    return flip(lefty, line("level", [84, cy], [354, cy]) + ring("track", cx, cy, 151, 163, turn(T.domain[1]), turn(T.domain[0]))
+      + ring("band", cx, cy, 151, 163, turn(p95), turn(p5)) + line("avg", polar(cx, cy, 147, turn(avg)), polar(cx, cy, 167, turn(avg)))
+      + [96, 64, 32].map((d, i) => circle(`ball ghost${i}`, ...polar(cx, cy, d, -pitch), BALL * k)).join("") + circle("ball", cx, cy, BALL * k)
       + arrow("path", polar(start[0], start[1], BARREL * k + CAP, -v), end) + circle("bat", ...start, BARREL * k))
-      + text(lefty, "axis", 346, cy - 34, "end", "Pitch") + text(lefty, "axis", 346, cy + 26, "end", "Level")
-      + text(lefty, "note", label[0], label[1] - 2, "end", "MLB Avg") + text(lefty, "note", label[0], label[1] + 15, "end", T.short(avg))
-      + text(false, "value", 0, 212, "start", T.say(v));
+      + text(lefty, "axis", 354, cy - 38, "end", "Pitch") + text(lefty, "axis", 354, cy + 28, "end", "Level")
+      + text(lefty, "note", label[0], label[1] - 1, "end", "MLB Avg") + text(lefty, "note", label[0], label[1] + 16, "end", T.short(avg));
   }
 
   // From behind the plate, hands high and barrel low: the bat turns on its knob, down from level.
   function tilt(v, { avg, p5, p95 }, lefty, T) {
-    const [cx, cy] = [34, 34], [lo, hi] = T.domain, label = polar(cx, cy, 238, avg);
-    return flip(lefty, line("level", [cx, cy], [336, cy]) + ring("track", cx, cy, 214, 226, lo, hi) + ring("band", cx, cy, 214, 226, p5, p95)
-      + line("avg", polar(cx, cy, 210, avg), polar(cx, cy, 230, avg)) + bat("bat", cx, cy, clamp(v, T.domain), 6.1, 0))
-      + text(lefty, "axis", 336, cy - 8, "end", "Level")
-      + text(lefty, "note", label[0], label[1] + 2, "start", "MLB Avg") + text(lefty, "note", label[0], label[1] + 19, "start", T.short(avg))
-      + text(false, "value", 0, 212, "start", T.say(v));
+    const [cx, cy] = [30, 28], [lo, hi] = T.domain, label = polar(cx, cy, 250, avg);
+    return flip(lefty, line("level", [cx, cy], [346, cy]) + ring("track", cx, cy, 226, 238, lo, hi) + ring("band", cx, cy, 226, 238, p5, p95)
+      + line("avg", polar(cx, cy, 222, avg), polar(cx, cy, 242, avg)) + bat("bat", cx, cy, clamp(v, T.domain), 6.45, 0))
+      + text(lefty, "axis", 346, cy - 9, "end", "Level")
+      + text(lefty, "note", label[0], label[1] + 2, "start", "MLB Avg") + text(lefty, "note", label[0], label[1] + 19, "start", T.short(avg));
   }
 
-  // The card, in order.
-  const CARD = [
+  // In the card's order: across, then down.
+  const FIGURES = [
     { trait: "bat_speed", draw: speed }, { trait: "attack_direction", draw: direction },
     { trait: "attack_angle", draw: angle }, { trait: "tilt", draw: tilt },
   ];
 
-  return { W, H, TRAITS: Object.fromEntries(TRAITS.map((T) => [T.key, T])), CARD };
+  return { W, H, TRAITS: Object.fromEntries(TRAITS.map((T) => [T.key, T])), FIGURES };
 })();

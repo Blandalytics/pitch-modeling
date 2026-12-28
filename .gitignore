@@ -6,4 +6,4 @@ __pycache__/
 !constants/*.csv
 .ruff_cache/
 charts/
-site/swing-viz/hitters.json
+site/swing-grades/data/
