@@ -4,8 +4,9 @@ Built from pitch outcomes alone:
 
     STUD% = 100 x (whiffs + 1/2 called strikes + 1/3 fouls - 1/2 hard hits) / pitches
 
-A hard hit is a ball in play at 95+ mph (Statcast's hard-hit cutoff). Balls and all other
-balls in play score 0. League average is 22.9% (2023-26; 22.8% in 2026).
+A hard hit is a ball in play at 95+ mph (Statcast's hard-hit cutoff) with a launch angle above
+10 degrees, which leaves out ground balls. Balls and all other balls in play score 0. League
+average is 24.4% (2023-26; 24.3% in 2026).
 
     python stud.py savant.csv [more files] --season 2026 --min 500 --out board.csv
     python stud.py savant.csv --by pitch_type --min 200
@@ -24,15 +25,17 @@ WEIGHTS = {"whiff": 1.0, "called_strike": 1 / 2, "foul": 1 / 3, "hard_hit": -1 /
 OUTCOME = {"swinging_strike": "whiff", "swinging_strike_blocked": "whiff", "foul_tip": "whiff",
            "called_strike": "called_strike", "foul": "foul", "ball": "ball",
            "blocked_ball": "ball", "hit_by_pitch": "ball", "hit_into_play": "other_bip"}  # fmt: skip
-HARD_HIT = 95.0  # mph, off a ball in play; one with no exit velocity recorded scores 0
+HARD_HIT = 95.0  # mph, off a ball in play; one with no exit velocity or launch angle scores 0
+MIN_ANGLE = 10.0  # degrees; a hard hit must be above this, so hard grounders score 0
 COLS = ["game_pk", "at_bat_number", "pitch_number", "game_year", "game_type", "pitcher",
-        "player_name", "pitch_type", "description", "events", "launch_speed"]  # fmt: skip
+        "player_name", "pitch_type", "description", "events", "launch_speed", "launch_angle"]  # fmt: skip
 
 
 def classify(df: pd.DataFrame) -> pd.Series:
     """Each pitch's scored outcome (a key of WEIGHTS), or NaN if the pitch is not scored."""
     out = df["description"].astype(object).map(OUTCOME)
-    hard = (out == "other_bip") & (df["launch_speed"] >= HARD_HIT)
+    hard = ((out == "other_bip") & (df["launch_speed"] >= HARD_HIT)
+            & (df["launch_angle"] > MIN_ANGLE))  # fmt: skip
     bunt = df["events"].astype(object).fillna("").str.contains("bunt")
     return out.mask(hard, "hard_hit").mask(bunt)
 
