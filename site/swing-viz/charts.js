@@ -7,7 +7,8 @@
 const Charts = (() => {
   const W = 360, H = 220;
   const BAT = 34, SWEET = 28, TAPER = 22; // inches from the knob: the end, the sweet spot Statcast tracks, where the barrel starts
-  const BARREL = 1.25, BALL = 1.45; // radii, inches
+  const BARREL = 1.25, SWEET_R = 1.19, BALL = 1.45; // radii, inches: the barrel end on, the bat at its sweet spot, the ball
+  const CAP = 1.25; // half an arrow's width in px, so one that starts at the bat stays outside its outline
 
   const f = (v) => +v.toFixed(2);
   const rad = (deg) => deg * Math.PI / 180;
@@ -98,11 +99,11 @@ const Charts = (() => {
 
   // From above, center field up: the bat at contact, the way its sweet spot is moving, and the way other hitters' move.
   function direction(v, { avg, p5, p95 }, lefty, T) {
-    const [cx, cy] = [206, 166], r = 126, up = (a) => clamp(a, T.domain) - 90, side = v <= avg ? 1 : -1;
+    const [cx, cy] = [206, 166], r = 126, k = 5.4, up = (a) => clamp(a, T.domain) - 90, side = v <= avg ? 1 : -1;
     const note = cx + side * (side > 0 ? r * Math.tan(rad(p95)) * 0.66 + 10 : -r * Math.tan(rad(p5)) * 0.66 + 10);
     return flip(lefty, `<path class="faint" d="M${polar(cx, cy, r, -135).join(" ")}A${r} ${r} 0 0 1 ${polar(cx, cy, r, -45).join(" ")}L${cx} ${cy}Z"/>`
       + ring("band", cx, cy, 0, r, up(p5), up(p95)) + line("avg", [cx, cy], polar(cx, cy, r, up(avg)))
-      + bat("bat", cx, cy, clamp(v, T.domain), 5.4, SWEET) + arrow("path", [cx, cy], polar(cx, cy, r, up(v))))
+      + arrow("path", polar(cx, cy, SWEET_R * k + CAP, up(v)), polar(cx, cy, r, up(v))) + bat("bat", cx, cy, clamp(v, T.domain), k, SWEET))
       + text(lefty, "value", polar(cx, cy, r + 14, up(v))[0], 26, "middle", T.say(v)) + text(lefty, "note", note, cy - 82, side > 0 ? "start" : "end", "MLB Avg");
   }
 
@@ -114,7 +115,7 @@ const Charts = (() => {
     return flip(lefty, line("level", [82, cy], [346, cy]) + ring("track", cx, cy, 150, 162, turn(T.domain[1]), turn(T.domain[0]))
       + ring("band", cx, cy, 150, 162, turn(p95), turn(p5)) + line("avg", polar(cx, cy, 146, turn(avg)), polar(cx, cy, 166, turn(avg)))
       + [84, 56, 28].map((d, i) => circle(`ball ghost${i}`, ...polar(cx, cy, d, -pitch), BALL * k)).join("") + circle("ball", cx, cy, BALL * k)
-      + arrow("path", polar(start[0], start[1], BARREL * k, -v), end) + circle("bat", ...start, BARREL * k))
+      + arrow("path", polar(start[0], start[1], BARREL * k + CAP, -v), end) + circle("bat", ...start, BARREL * k))
       + text(lefty, "axis", 346, cy - 34, "end", "Pitch") + text(lefty, "axis", 346, cy + 26, "end", "Level")
       + text(lefty, "note", label[0], label[1] - 2, "end", "MLB Avg") + text(lefty, "note", label[0], label[1] + 15, "end", T.short(avg))
       + text(false, "value", 0, 212, "start", T.say(v));
