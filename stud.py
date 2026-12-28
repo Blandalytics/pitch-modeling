@@ -1,4 +1,6 @@
-"""STUD%: how thoroughly a pitcher's pitches beat hitters, from pitch outcomes alone.
+"""STUD% (Strikes That Utterly Dominate): how thoroughly a pitcher's pitches beat hitters.
+
+Built from pitch outcomes alone:
 
     STUD% = 100 x (whiffs + 1/2 called strikes + 1/3 fouls - 1/2 hard hits) / pitches
 
