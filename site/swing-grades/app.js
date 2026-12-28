@@ -370,12 +370,23 @@
   document.addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") tip.hidden = true; });
 
-  // ---- Share image: the card at 3000 by 4000 ----------------------------------------------------------------
-  let sharedName = "Swing_Grades.png";
-  ShareImage.image(png, () => {
-    sharedName = `${plain(hitter.name).replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/ /g, "_")}_${data.season}_${hitter.bats}HB_Swing_Grades.png`;
-    return Card.png(contents(hitter));
-  }, () => sharedName);
+  // ---- Share image: the whole card, or its header and grades with one of the charts ---------------------------
+  const picture = (F, i = null) => { // named as it is drawn: the visitor may open another hitter before it is saved
+    let name = "";
+    return {
+      draw() {
+        name = [...plain(hitter.name).split(" ").map((w) => w[0].toUpperCase() + w.slice(1)), data.season, `${hitter.bats}HB`, ...(F ? TRAITS[F.trait].name : "Swing Grades").split(" ")].join("_") + ".png";
+        return Card.png(contents(hitter), i);
+      },
+      name: () => name,
+    };
+  };
+  const whole = picture();
+  ShareImage.attach(png, [
+    { heading: "Full Card" }, { copy: whole.draw, name: whole.name }, { download: whole.draw, name: whole.name },
+    { heading: "Grades and One Chart" },
+    ...FIGURES.map((F, i) => { const p = picture(F, i); return { copy: p.draw, name: p.name, label: `Copy ${TRAITS[F.trait].name}` }; }),
+  ]);
 
   // ---- start --------------------------------------------------------------------------------------------------
   window.addEventListener("hashchange", () => {

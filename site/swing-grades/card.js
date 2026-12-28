@@ -9,6 +9,7 @@ const Card = (() => {
     wide: { W: 1500, H: 2000, name: [130, 150, 1230], bio: 187, key: 231, logo: [1035, 97, 435], models: [278, 504], rows: [550, 1283], across: 2 },
     tall: { W: 750, H: 3498, name: [118, 120, 1110], bio: 190, key: 250, logo: [445, 146, 290], models: [298, 524], rows: [570, 1307, 2044, 2781], across: 1 },
   };
+  LAYOUTS.one = { ...LAYOUTS.tall, H: 1287, rows: [570] }; // the tall one down to its first box, for an image of a single part
   const SCALE = (BOX - 51) / FW; // a figure's size in its box
 
   const GRADES = ["Contact+", "Power+", "Swing+"]; // the last sums up the other two, as PLV does on the pitcher cards
@@ -35,11 +36,11 @@ const Card = (() => {
   }
 
   // What one part of the swing adds to each rate, in tenths of a percentage point. Within 0.25 of none either way, which
-  // is EVEN tenths, it has no side.
+  // is EVEN tenths, it is neither better nor worse: white, with an arrow unless it prints as zero.
   const EVEN = 2;
   const effects = (adds) => RATES.map((R, i) => {
-    const even = Math.abs(adds[i]) <= EVEN, up = adds[i] > 0;
-    return { name: R.name, say: R.say(adds[i]), even, up, side: even ? "" : up === R.good > 0 ? "better" : "worse" };
+    const up = adds[i] > 0, side = Math.abs(adds[i]) <= EVEN ? "even" : up === R.good > 0 ? "better" : "worse";
+    return { name: R.name, say: R.say(adds[i]), none: !adds[i], up, side };
   });
 
   function header(L, h, season, logo) {
@@ -63,12 +64,12 @@ const Card = (() => {
 
   function callout(T, adds, x1, y) {
     const list = effects(adds), wide = BOX / 3;
-    const words = list.map((e) => (e.even ? `${e.name} about even` : `${e.name} ${e.up ? "up" : "down"} ${e.say}, ${e.side}`)).join("; ");
+    const words = list.map((e) => (e.none ? `${e.name} no change` : `${e.name} ${e.up ? "up" : "down"} ${e.say}, ${e.side === "even" ? "about even" : e.side}`)).join("; ");
     return `<g class="tip" data-tip="callout" data-trait="${T.key}" role="img" tabindex="0" aria-label="${T.name}: ${words}.">`
       + `<rect class="hit" x="${x1}" y="${y - 40}" width="${BOX}" height="136"/>` + list.map((e, i) => {
-        const cx = x1 + wide * (i + 0.5), w = [...e.say].reduce((n, c) => n + ADVANCE[c], 0) * 42, from = cx - (w + (e.even ? 0 : 36)) / 2;
-        return text("label", cx, y, e.name) + `<g class="${e.side}">${e.even ? "" : triangle(from.toFixed(1), y + 41, e.up)}`
-          + text("effect", (from + (e.even ? 0 : 36)).toFixed(1), y + 56, e.say) + "</g>";
+        const cx = x1 + wide * (i + 0.5), w = [...e.say].reduce((n, c) => n + ADVANCE[c], 0) * 42, lead = e.none ? 0 : 36, from = cx - (w + lead) / 2;
+        return text("label", cx, y, e.name) + `<g class="${e.side}">${e.none ? "" : triangle(from.toFixed(1), y + 41, e.up)}`
+          + text("effect", (from + lead).toFixed(1), y + 56, e.say) + "</g>";
       }).join("") + "</g>";
   }
 
@@ -103,6 +104,7 @@ const Card = (() => {
 .swing-card .note, .swing-card .axis { font-size: 16px; font-variation-settings: "opsz" 16; }
 .swing-card .better, .swing-card .better text { fill: var(--hot); }
 .swing-card .worse, .swing-card .worse text { fill: var(--cold); }
+.swing-card .even { fill: #fff; }
 .swing-card .grade-f { fill: #55e8ff; } .swing-card .grade-d { fill: #adf6ff; } .swing-card .grade-b { fill: #f7b8b9; }
 .swing-card .grade-a { fill: #f4707c; } .swing-card .grade-top { fill: #ffc277; }
 .swing-card .hit { fill: transparent; }
@@ -120,14 +122,16 @@ const Card = (() => {
 .swing-card .ghost0 { opacity: 0.12; } .swing-card .ghost1 { opacity: 0.22; } .swing-card .ghost2 { opacity: 0.36; }
 `;
 
-  // `parts` is in FIGURES' order. `more` is CSS to add: the fonts, for an image.
-  function svg({ hitter, season, grades, parts, logo, layout = "wide", more = "" }) {
+  // `parts` is in FIGURES' order. `only` is the one of them to draw, with the "one" layout. `more` is CSS to add: the
+  // fonts, for an image.
+  function svg({ hitter, season, grades, parts, logo, layout = "wide", only = null, more = "" }) {
+    const shown = only === null ? FIGURES : [FIGURES[only]];
     const L = LAYOUTS[layout], right = L.W - LEFT, at = (i) => [LEFT + BOX * (i % L.across), L.rows[Math.floor(i / L.across)]];
     return `<svg class="swing-card" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.W} ${L.H}" role="group" aria-label="${esc(hitter.name)}'s ${season} swing"><style>${more}${STYLE}</style><defs>`
       + '<linearGradient id="ink" x1="0" y1="1" x2="0" y2="0"><stop class="ink0" offset="0"/><stop class="ink1" offset="1"/></linearGradient></defs>'
       + `<rect class="ground" width="${L.W}" height="${L.H}"/>` + header(L, hitter, season, logo) + models(L, grades)
-      + FIGURES.map((F, i) => part(F, ...at(i), parts[i])).join("")
-      + L.rows.map((y, r) => box(right, [y, y + TALL], FIGURES.slice(L.across * r, L.across * (r + 1)).map((F, c) => [LEFT + BOX * (c + 0.5), TRAITS[F.trait].name]), L.across > 1 ? [LEFT + BOX] : [])).join("") + "</svg>";
+      + shown.map((F, i) => part(F, ...at(i), parts[only ?? i])).join("")
+      + L.rows.map((y, r) => box(right, [y, y + TALL], shown.slice(L.across * r, L.across * (r + 1)).map((F, c) => [LEFT + BOX * (c + 0.5), TRAITS[F.trait].name]), L.across > 1 ? [LEFT + BOX] : [])).join("") + "</svg>";
   }
 
   // ---------- the card as an image ----------
@@ -145,16 +149,18 @@ const Card = (() => {
     ]).catch((e) => { kept = null; throw e; });
     return kept;
   }
-  // A 3000 by 4000 PNG of the wide card, whichever one the page shows.
-  async function png(card) {
-    const [more, logo] = await assets(card.logo), { W, H } = LAYOUTS.wide;
-    const text = svg({ ...card, logo, more, layout: "wide" }).replace("<svg ", `<svg width="${W}" height="${H}" `);
+  // A PNG of the wide card, whichever one the page shows: 3000 by 4000. With `only`, the header, the grades and that one
+  // of FIGURES: 2250 by 3861.
+  async function png(card, only = null) {
+    const layout = only === null ? "wide" : "one", k = only === null ? 2 : 3;
+    const [more, logo] = await assets(card.logo), { W, H } = LAYOUTS[layout];
+    const text = svg({ ...card, logo, more, layout, only }).replace("<svg ", `<svg width="${W}" height="${H}" `);
     const url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml;charset=utf-8" }));
     try {
       const img = new Image();
       await new Promise((done, fail) => { img.onload = done; img.onerror = () => fail(new Error("the card didn't draw")); img.src = url; });
       const c = document.createElement("canvas");
-      [c.width, c.height] = [2 * W, 2 * H];
+      [c.width, c.height] = [k * W, k * H];
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
       return await new Promise((done, fail) => c.toBlob((b) => (b ? done(b) : fail(new Error("no image"))), "image/png"));
     } finally {
