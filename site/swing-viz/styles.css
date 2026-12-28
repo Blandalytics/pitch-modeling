@@ -54,7 +54,7 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 .ground { fill: var(--card-bg); }
 .name { fill: url("#ink") !important; }
 .ink0 { stop-color: var(--brand-cyan); } .ink1 { stop-color: var(--cyan-600); }
-.bio, .key { font-size: 27px; } .key { font-size: 24px; }
+.bio { font-size: 34px; } .key { font-size: 25px; }
 .card .bio, .card .key, .card .label, .card .axis { fill: var(--card-line); }
 .frame, .split { fill: none; stroke: var(--brand-cyan); stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.67; }
 .split { stroke-width: 2.8; }

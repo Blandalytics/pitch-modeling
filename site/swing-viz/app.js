@@ -117,7 +117,7 @@
       return `<strong>${esc(hitter.name)}</strong>` + rows(GRADES.map((g) => [g, `${Math.round(grade(hitter, g))}, ${percentile(g, grade(hitter, g))} Percentile`]));
     }
     if (el.dataset.tip === "callout") {
-      return `<strong>${T.name}</strong>What this part of the swing does to each rate, next to MLB average on the same pitches. BAcon is 1 minus outs per batted ball, and HR/BBE is home runs per batted ball.`;
+      return `<strong>${T.name}</strong>What this part of the swing does to each rate, next to MLB average on the same pitches. BAcon is 1 minus outs per batted ball, and HR/BBE is home runs per batted ball. White is within 0.25% or .0025 of no change.`;
     }
     const v = hitter.is[at(T)], [low, high] = ends(T);
     return `<strong>${T.name}</strong><p>${T.about}</p>` + rows([[esc(hitter.name), T.say(v)], ["Percentile", percentile(T.key, v, T.top)], ["MLB Average", T.say(data.fields[T.key].avg)], ["5th Percentile", low], ["95th Percentile", high]]);

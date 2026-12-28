@@ -85,20 +85,20 @@ const Charts = (() => {
      tip. The barrel leaves a wake over the ground it just covered, brightest at the bat, so it reads as swinging
      toward the faster numbers. */
   function speed(v, { avg, p5, p95 }, _, T) {
-    const [cx, cy] = [180, 188], k = 4.2, turn = (s) => 180 + 180 * (clamp(s, T.domain) - T.domain[0]) / (T.domain[1] - T.domain[0]);
+    const [cx, cy] = [180, 190], k = 3.96, turn = (s) => 180 + 180 * (clamp(s, T.domain) - T.domain[0]) / (T.domain[1] - T.domain[0]);
     const tick = turn(avg), deg = turn(v), from = Math.max(180, deg - 64), mid = (a) => polar(cx, cy, (TAPER + BAT) / 2 * k, a);
     const [[x1, y1], [x2, y2]] = [mid(from), mid(deg)];
     const wake = deg - from < 1 ? "" : `<linearGradient id="wake" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop class="wake0" offset="0"/><stop class="wake1" offset="1"/></linearGradient>`
       + ring("wake", cx, cy, f(TAPER * k), f(BAT * k), from, deg);
-    return ring("track", cx, cy, 152, 164, 180, 360) + ring("band", cx, cy, 152, 164, turn(p5), turn(p95))
-      + line("avg", polar(cx, cy, 148, tick), polar(cx, cy, 168, tick)) + wake + bat("bat", cx, cy, deg, k, 0)
-      + text(false, "note", polar(cx, cy, 174, tick)[0], 13, "middle", `MLB Avg ${T.short(avg)}`)
-      + text(false, "axis", cx - 158, cy + 20, "middle", T.domain[0]) + text(false, "axis", cx + 158, cy + 20, "middle", T.domain[1]);
+    return ring("track", cx, cy, 144, 156, 180, 360) + ring("band", cx, cy, 144, 156, turn(p5), turn(p95))
+      + line("avg", polar(cx, cy, 140, tick), polar(cx, cy, 160, tick)) + wake + bat("bat", cx, cy, deg, k, 0)
+      + text(false, "note", polar(cx, cy, 166, tick)[0], 24, "middle", `MLB Avg ${T.short(avg)}`)
+      + text(false, "axis", cx - 150, cy + 20, "middle", T.domain[0]) + text(false, "axis", cx + 150, cy + 20, "middle", T.domain[1]);
   }
 
   // From above, center field up: the bat at contact, the way its sweet spot is moving, and the way other hitters' move.
   function direction(v, { avg, p5, p95 }, lefty, T) {
-    const [cx, cy] = [212, 172], r = 162, k = 6.4, up = (a) => clamp(a, T.domain) - 90, side = v <= avg ? 1 : -1, high = 108;
+    const [cx, cy] = [212, 169], r = 157, k = 6.3, up = (a) => clamp(a, T.domain) - 90, side = v <= avg ? 1 : -1, high = 108;
     const note = cx + side * (high * Math.tan(rad(side > 0 ? p95 : -p5)) + 9); // beside the band, on the side the hitter isn't
     return flip(lefty, `<path class="faint" d="M${polar(cx, cy, r, -135).join(" ")}A${r} ${r} 0 0 1 ${polar(cx, cy, r, -45).join(" ")}L${cx} ${cy}Z"/>`
       + ring("band", cx, cy, 0, r, up(p5), up(p95)) + line("avg", [cx, cy], polar(cx, cy, r, up(avg)))

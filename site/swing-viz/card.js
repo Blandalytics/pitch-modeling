@@ -4,7 +4,7 @@
 const Card = (() => {
   const { W: FW, H: FH, TRAITS, FIGURES } = Charts;
   const W = 1500, H = 2000, LEFT = 15, RIGHT = W - 15, MID = W / 2;
-  const MODELS_BOX = [262, 462], ROWS = [[508, 1216], [1262, 1970]];
+  const MODELS_BOX = [278, 504], ROWS = [[550, 1237], [1283, 1970]];
   const SCALE = (RIGHT - MID - 51) / FW; // a figure's size in its box
 
   const GRADES = ["Contact+", "Power+", "Swing+"]; // the last sums up the other two, as PLV does on the pitcher cards
@@ -29,19 +29,19 @@ const Card = (() => {
       + titles.map(([x, s]) => text("title", x, y1 + 14, s)).join("");
   }
 
-  // what one part of the swing adds to each rate
+  // What one part of the swing adds to each rate, in percentage points. Within EVEN of none either way, it has no side.
+  const EVEN = 0.25;
   const effects = (adds) => RATES.map((R, i) => {
-    const say = R.say(adds[i]), none = !/[1-9]/.test(say), up = adds[i] > 0;
-    return { name: R.name, say, none, up, side: none ? "" : up === R.good > 0 ? "better" : "worse" };
+    const even = Math.abs(adds[i]) <= EVEN, up = adds[i] > 0;
+    return { name: R.name, say: R.say(adds[i]), even, up, side: even ? "" : up === R.good > 0 ? "better" : "worse" };
   });
 
   function header(h, season) {
-    const bio = `${h.both ? "As " : ""}${h.bats}HB | ${h.team} | ${season} MLB Season | ${h.swings.toLocaleString("en-US")} Swings`;
     return text("name", 45, 130, h.name, ` id="name" font-size="${Math.min(150, 1230 / [...h.name].length).toFixed(1)}"`)
-      + '<image href="wordmark.webp" x="1035" y="52" width="435" height="83.4"/>' + text("bio", 48, 190, bio, ' id="sub"')
-      + '<rect class="band" x="858" y="169" width="44" height="22" rx="4"/>' + text("key", 914, 189, "5th to 95th Percentile")
-      + `<g class="better">${triangle(1208, 180, true)}</g>` + text("key", 1244, 189, "Better")
-      + `<g class="worse">${triangle(1354, 180, false)}</g>` + text("key", 1390, 189, "Worse");
+      + '<image href="wordmark.webp" x="1035" y="97" width="435" height="83.4"/>' + text("bio", 48, 187, `${h.bats}HB - ${season}`, ' id="sub"')
+      + '<rect class="band" x="48" y="211" width="44" height="22" rx="4"/>' + text("key", 104, 231, "5th to 95th Percentile")
+      + `<g class="better">${triangle(398, 222, true)}</g>` + text("key", 434, 231, "Better")
+      + `<g class="worse">${triangle(544, 222, false)}</g>` + text("key", 580, 231, "Worse");
   }
 
   // grades: each of GRADES' value and which of STEPS it is on
@@ -49,30 +49,30 @@ const Card = (() => {
     const [y1, y2] = MODELS_BOX, wide = (RIGHT - LEFT) / 3;
     return `<g class="tip" data-tip="models" role="img" tabindex="0" aria-label="Swing Models: ${grades.map((g, i) => `${GRADES[i]} ${g.value}`).join(", ")}.">`
       + `<rect class="hit" x="${LEFT}" y="${y1}" width="${RIGHT - LEFT}" height="${y2 - y1}"/>`
-      + grades.map((g, i) => text("label", LEFT + wide * (i + 0.5), y1 + 66, GRADES[i]) + text(`grade grade-${STEPS[g.step]}`, LEFT + wide * (i + 0.5), y1 + 170, g.value)
-        + (i ? `<path class="split" d="M${LEFT + wide * i} ${y1 + 34}V${y2 - 26}"/>` : "")).join("") + "</g>"
+      + grades.map((g, i) => text("label", LEFT + wide * (i + 0.5), y1 + 73, GRADES[i]) + text(`grade grade-${STEPS[g.step]}`, LEFT + wide * (i + 0.5), y1 + 176, g.value)
+        + (i ? `<path class="split" d="M${LEFT + wide * i} ${y1 + 40}V${y2 - 40}"/>` : "")).join("") + "</g>"
       + box(MODELS_BOX, [[MID, "Swing Models"]]);
   }
 
   function callout(T, adds, x1, y) {
     const list = effects(adds), wide = (RIGHT - MID) / 3;
-    const words = list.map((e) => (e.none ? `no change in ${e.name}` : `${e.name} ${e.up ? "up" : "down"} ${e.say}, ${e.side}`)).join("; ");
+    const words = list.map((e) => (e.even ? `${e.name} about even` : `${e.name} ${e.up ? "up" : "down"} ${e.say}, ${e.side}`)).join("; ");
     return `<g class="tip" data-tip="callout" data-trait="${T.key}" role="img" tabindex="0" aria-label="${T.name}: ${words}.">`
       + `<rect class="hit" x="${x1}" y="${y - 40}" width="${RIGHT - MID}" height="136"/>` + list.map((e, i) => {
-        const cx = x1 + wide * (i + 0.5), w = [...e.say].reduce((n, c) => n + ADVANCE[c], 0) * 42, from = cx - (w + (e.none ? 0 : 36)) / 2;
-        return text("label", cx, y, e.name) + `<g class="${e.side}">${e.none ? "" : triangle(from.toFixed(1), y + 41, e.up)}`
-          + text("effect", (from + (e.none ? 0 : 36)).toFixed(1), y + 56, e.say) + "</g>";
+        const cx = x1 + wide * (i + 0.5), w = [...e.say].reduce((n, c) => n + ADVANCE[c], 0) * 42, from = cx - (w + (e.even ? 0 : 36)) / 2;
+        return text("label", cx, y, e.name) + `<g class="${e.side}">${e.even ? "" : triangle(from.toFixed(1), y + 41, e.up)}`
+          + text("effect", (from + (e.even ? 0 : 36)).toFixed(1), y + 56, e.say) + "</g>";
       }).join("") + "</g>";
   }
 
   // One part of the swing: its name on the frame, the hitter's value under it, the figure, and what it does. `moving`
   // draws the parts that change with the value, so they can be redrawn on their own.
-  const moving = (F, v, { field, lefty, pitch }) => text("value", FW / 2, -19, TRAITS[F.trait].say(v)) + F.draw(v, field, lefty, TRAITS[F.trait], pitch);
+  const moving = (F, v, { field, lefty, pitch }) => text("value", FW / 2, -18, TRAITS[F.trait].say(v)) + F.draw(v, field, lefty, TRAITS[F.trait], pitch);
   function part(F, i, { v, adds, label, ...how }) {
     const x1 = i % 2 ? MID : LEFT, [y1] = ROWS[i >> 1], T = TRAITS[F.trait];
     return `<g class="tip" data-tip="part" data-trait="${F.trait}" role="img" tabindex="0" aria-label="${esc(label)}">`
-      + `<rect class="hit" x="${x1}" y="${y1 - 22}" width="${RIGHT - MID}" height="582"/>`
-      + `<g class="figure" transform="translate(${x1 + 25.5} ${y1 + 136}) scale(${SCALE})">${moving(F, v, how)}</g></g>` + callout(T, adds, x1, y1 + 604);
+      + `<rect class="hit" x="${x1}" y="${y1 - 22}" width="${RIGHT - MID}" height="567"/>`
+      + `<g class="figure" transform="translate(${x1 + 25.5} ${y1 + 130}) scale(${SCALE})">${moving(F, v, how)}</g></g>` + callout(T, adds, x1, y1 + 589);
   }
 
   // `parts` is in FIGURES' order
