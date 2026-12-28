@@ -8,7 +8,7 @@ const Card = (() => {
   const SCALE = (RIGHT - MID - 51) / FW; // a figure's size in its box
 
   const GRADES = ["Contact+", "Power+", "Swing+"]; // the last sums up the other two, as PLV does on the pitcher cards
-  const STEPS = ["worst", "worse", "", "better", "best"]; // below the pool's 10th percentile, 30th, 70th, 90th, and above
+  const STEPS = ["f", "d", "c", "b", "a", "top"]; // the letters' families on the pitcher cards, whose colors these take; top is A+
   const RATES = [ // good: which way helps the hitter
     { name: "Whiff%", good: -1, say: (v) => `${Math.abs(v).toFixed(1)}%` },
     { name: "BAcon", good: 1, say: (v) => (Math.abs(v) / 100).toFixed(3).replace("0.", ".") },
@@ -44,12 +44,12 @@ const Card = (() => {
       + `<g class="worse">${triangle(1354, 180, false)}</g>` + text("key", 1390, 189, "Worse");
   }
 
-  // grades: each of GRADES' value and which step of the pool it is on
+  // grades: each of GRADES' value and which of STEPS it is on
   function models(grades) {
     const [y1, y2] = MODELS_BOX, wide = (RIGHT - LEFT) / 3;
     return `<g class="tip" data-tip="models" role="img" tabindex="0" aria-label="Swing Models: ${grades.map((g, i) => `${GRADES[i]} ${g.value}`).join(", ")}.">`
       + `<rect class="hit" x="${LEFT}" y="${y1}" width="${RIGHT - LEFT}" height="${y2 - y1}"/>`
-      + grades.map((g, i) => text("label", LEFT + wide * (i + 0.5), y1 + 66, GRADES[i]) + text(`grade ${STEPS[g.step]}`, LEFT + wide * (i + 0.5), y1 + 170, g.value)
+      + grades.map((g, i) => text("label", LEFT + wide * (i + 0.5), y1 + 66, GRADES[i]) + text(`grade grade-${STEPS[g.step]}`, LEFT + wide * (i + 0.5), y1 + 170, g.value)
         + (i ? `<path class="split" d="M${LEFT + wide * i} ${y1 + 34}V${y2 - 26}"/>` : "")).join("") + "</g>"
       + box(MODELS_BOX, [[MID, "Swing Models"]]);
   }

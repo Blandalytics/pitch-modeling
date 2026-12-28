@@ -24,7 +24,16 @@
   const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`;
   const below = (key, v, top = 1) => others[key].filter((x) => x * top < v * top).length / others[key].length;
   const percentile = (key, v, top) => ordinal(Math.max(1, Math.min(99, Math.round(100 * below(key, v, top)))));
-  const step = (key, v) => [0.1, 0.3, 0.7, 0.9].filter((cut) => below(key, v) >= cut).length; // the pitcher cards' cuts
+  // The color of a plus grade is its letter's on the pitcher cards. Those cards give each letter a set share of the
+  // season's pitches (tools/pitcher_card/grade_cuts.py, TARGET); this gives it that share of the season's swings.
+  const SHARES = [6.2, 22.4, 45, 77.1, 96.6]; // percent at or below the top of F, D, C, B and A; the rest are A+
+  const cuts = Object.fromEntries(GRADES.map((g) => {
+    const by = [...data.hitters].sort((a, b) => grade(a, g) - grade(b, g)), all = by.reduce((n, h) => n + h.swings, 0);
+    let sum = 0;
+    const share = by.map((h) => 100 * (sum += h.swings) / all);
+    return [g, SHARES.map((s) => grade(by[share.findIndex((x) => x >= s)], g))];
+  }));
+  const step = (g, v) => cuts[g].filter((cut) => cut < v).length;
   const ends = (T) => { const { p5, p95 } = data.fields[T.key]; return (T.top === -1 ? [p95, p5] : [p5, p95]).map(T.say); }; // the 5th and 95th percentiles
 
   // ---------- drawing ----------

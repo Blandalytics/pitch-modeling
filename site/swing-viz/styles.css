@@ -4,7 +4,8 @@
   --brand-cyan: #55e8ff; --brand-cyan-header: #73efff;
   --text-cell: #f0f1f5; --text-player: #f6f8fff5; --text-name: #f6f8fff5; --text-nav: #ebeae7; --draft-text-zero: #a9b0cc;
   --card-bg: #292c42; --card-line: #a4aaca; --cyan-600: #37a2b7;
-  --heat-hot: #f86b82; --heat-warm: #fbb5c0; --heat-cool: #adcfff; --heat-cold: #5b9fff; /* the cold end lighter than PLDS's, to read at 4.5:1 on the card */
+  --heat-hot: #f86b82; --heat-cold: #5b9fff; /* the cold end lighter than PLDS's, to read at 4.5:1 on the card */
+  --grade-f: #55e8ff; --grade-d: #adf6ff; --grade-c: #fff; --grade-b: #f7b8b9; --grade-a: #f4707c; --grade-top: #ffc277; /* the pitcher cards' */
   --overlay-white-08: #ffffff14;
   --overlay-white-25: #ffffff40; --overlay-white-32: #ffffff52; --overlay-white-50: #ffffff80;
   --surface-border-card: #2e3a5e; --row-hover: #293461; --input-field-bg: #6296e829; --input-field-border: #81ace440;
@@ -64,10 +65,14 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 .effect { font-size: 42px; }
 .value { font-size: 32px; } /* in a figure's units, as .note and .axis are */
 .note, .axis { font-size: 15px; }
-.better, .card .better text, .card .grade.best { fill: var(--heat-hot); }
-.worse, .card .worse text, .card .grade.worst { fill: var(--heat-cold); }
-.card .grade.better { fill: var(--heat-warm); }
-.card .grade.worse { fill: var(--heat-cool); }
+.better, .card .better text { fill: var(--heat-hot); }
+.worse, .card .worse text { fill: var(--heat-cold); }
+.card .grade-f { fill: var(--grade-f); }
+.card .grade-d { fill: var(--grade-d); }
+.card .grade-c { fill: var(--grade-c); }
+.card .grade-b { fill: var(--grade-b); }
+.card .grade-a { fill: var(--grade-a); }
+.card .grade-top { fill: var(--grade-top); }
 .hit { fill: transparent; }
 .tip { cursor: help; }
 .tip:focus { outline: none; }
