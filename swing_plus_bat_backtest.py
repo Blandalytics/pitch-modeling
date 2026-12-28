@@ -132,11 +132,19 @@ def rows(s: pd.DataFrame, m: dict, target: int, asof: str = "") -> pd.DataFrame:
     out = d.groupby(UNIT, sort=True).agg(name=("batter_name", "last"), swings=("swings", "sum"),
                                          balls_in_play=("balls_in_play", "sum"), w=("w", "sum"),
                                          **{c: (c, "sum") for c in rates}).reset_index()  # fmt: skip
-    out[rates] = out[rates].div(out.pop("w"), axis=0)
+    out[rates] = whole(out[rates].div(out.pop("w"), axis=0).to_numpy())
     out = out.rename(columns={"batter": "mlbam", "stand": "side"})
     out.insert(0, "target", target)
     out.insert(2, "as_of", asof)
     return out
+
+
+def whole(rates: np.ndarray) -> np.ndarray:
+    """Rates over the league that add to 0, and league rates that are not below 0 and add to 1. The league's are
+    straight-line fits, so a few swings in odd places can put one just under 0."""
+    over, league = np.split(rates, 2, axis=1)
+    league = league.clip(0)
+    return np.hstack([over - over.mean(axis=1, keepdims=True), league / league.sum(axis=1, keepdims=True)])
 
 
 def main() -> None:
