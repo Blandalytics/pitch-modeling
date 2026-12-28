@@ -41,7 +41,7 @@ input.num:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offse
   .stage .empty{min-height:800px} /* the card's height, so that the board keeps its own */
 }
 #boardTable{width:100%}
-#boardTable th,#boardTable td{padding:6px; text-align:center; white-space:nowrap}
+#boardTable th,#boardTable td{padding:6px 4px; text-align:center; white-space:nowrap}
 #boardTable thead th{position:sticky; top:0; z-index:2; font-size:13px}
 #boardTable thead tr.group th{height:27px; padding-block:4px; color:var(--text-text-nav); font-weight:500; border-bottom:0}
 #boardTable thead tr.cols th{top:27px}
