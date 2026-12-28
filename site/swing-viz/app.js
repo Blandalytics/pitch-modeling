@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const { W, TRAITS, FIGURES } = Charts;
+  const { W, H, TRAITS, CARD, DEMOS } = Charts;
   const GRADES = ["Swing+", "Contact+", "Power+"];
   const RATES = [ // good: which way helps the hitter
     { name: "Whiff%", good: -1, say: (v) => `${Math.abs(v).toFixed(1)}%` },
@@ -32,9 +32,15 @@
   // The card, once. A hitter only changes what is inside it.
   $("card").hidden = false;
   $("grades").innerHTML = GRADES.map((g) => `<div><dt>${g}</dt><dd></dd></div>`).join("");
-  $("traits").innerHTML = FIGURES.map((F) => `<section class="trait" data-trait="${F.trait}"><header><h3 data-tip tabindex="0">${TRAITS[F.trait].name}</h3>${F.version ? `<span>${F.version}</span>` : ""}</header>
-    <svg class="plot" viewBox="0 0 ${W} ${F.height}" role="img" tabindex="0"></svg><div class="callout" role="group" data-tip tabindex="0"></div></section>`).join("");
-  const cells = [...$("traits").children].map((el, i) => ({ ...FIGURES[i], T: TRAITS[FIGURES[i].trait], el, plot: el.querySelector(".plot"), callout: el.querySelector(".callout") }));
+  const plot = `<svg class="plot" viewBox="0 0 ${W} ${H}" role="img" tabindex="0"></svg>`;
+  $("traits").innerHTML = CARD.map((F) => `<section class="trait" data-trait="${F.trait}"><header><h3 data-tip tabindex="0">${TRAITS[F.trait].name}</h3></header>
+    ${plot}<div class="callout" role="group" data-tip tabindex="0"></div></section>`).join("");
+  $("demos").hidden = false;
+  $("demos").insertAdjacentHTML("beforeend", DEMOS.map((F) => `<section class="trait" data-trait="${F.trait}"><header><h3>${F.name}</h3></header>${plot}</section>`).join(""));
+  const cells = [...document.querySelectorAll(".trait")].map((el, i) => {
+    const F = [...CARD, ...DEMOS][i];
+    return { ...F, T: TRAITS[F.trait], el, plot: el.querySelector(".plot"), callout: el.querySelector(".callout") };
+  });
 
   const triangle = (up) => `<svg width="13" height="11" aria-hidden="true"><path d="${up ? "M0 10.5 6.5 0 13 10.5Z" : "M0 0.5 6.5 11 13 0.5Z"}"/></svg>`;
   function callout(el, name, adds) {
@@ -61,10 +67,10 @@
     $("bats").hidden = sides.length < 2;
     pair($("bats"), sides.map((x) => [x.bats, x.bats === "L" ? "Left" : "Right"]), h.bats, (side) => choose(sides.find((x) => x.bats === side)));
     $("grades").setAttribute("aria-label", GRADES.map((g, i) => `${g} ${Math.round(h.plus[i])}`).join(", "));
-    for (const { T, plot, callout: el } of cells) {
+    for (const { T, name, plot, callout: el } of cells) {
       const { avg, p5, p95 } = data.fields[T.key];
-      plot.setAttribute("aria-label", `${T.name}: ${T.say(h.is[at(T)])}. MLB average ${T.say(avg)}, 5th to 95th percentile ${T.say(p5)} to ${T.say(p95)}.`);
-      callout(el, T.name, h.adds[at(T)]);
+      plot.setAttribute("aria-label", `${name ? `${name} demo, ` : ""}${T.name}: ${T.say(h.is[at(T)])}. MLB average ${T.say(avg)}, 5th to 95th percentile ${T.say(p5)} to ${T.say(p95)}.`);
+      if (el) callout(el, T.name, h.adds[at(T)]);
     }
     cancelAnimationFrame(frame);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) { shown = to; draw(to); return; }

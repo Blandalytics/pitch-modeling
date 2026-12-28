@@ -1,11 +1,11 @@
-/* Swing Viz's figures. Each one is drawn 360 wide from the hitter's own numbers, and every angle on it is the
+/* Swing Viz's figures. Each one is drawn 360 by 220 from the hitter's own numbers, and every angle on it is the
    true angle.
 
    Drawings are for a right-handed bat and mirrored for a left-handed one. Shapes go through `flip`, which
    mirrors them; words go through `text`, which mirrors where they sit but not how they read. Bat speed has no
    left or right of its own, so its dial always runs slow to fast, left to right. */
 const Charts = (() => {
-  const W = 360;
+  const W = 360, H = 220;
   const BAT = 34, SWEET = 28; // inches from the knob: the end of the bat, and the sweet spot Statcast tracks
   const BARREL = 1.25, BALL = 1.45; // radii, inches
 
@@ -81,28 +81,29 @@ const Charts = (() => {
   ];
 
   /* The speed dial: the bat is the needle, turning on its knob, and other hitters are a band on the arc past its
-     tip. `motion` draws what shows it swinging toward the faster numbers, given the bat's angle. */
-  const speed = (motion) => (v, { avg, p5, p95 }, _, T) => {
-    const [cx, cy] = [180, 146], turn = (s) => 180 + 180 * (clamp(s, T.domain) - T.domain[0]) / (T.domain[1] - T.domain[0]);
+     tip. `motion` draws what shows it swinging toward the faster numbers, given the bat's angle. `id` tells one
+     dial's gradient from another's on the page. */
+  const speed = (motion, id) => (v, { avg, p5, p95 }, _, T) => {
+    const [cx, cy] = [180, 172], turn = (s) => 180 + 180 * (clamp(s, T.domain) - T.domain[0]) / (T.domain[1] - T.domain[0]);
     const tick = turn(avg);
-    return ring("track", cx, cy, 114, 126, 180, 360) + ring("band", cx, cy, 114, 126, turn(p5), turn(p95))
-      + line("avg", polar(cx, cy, 110, tick), polar(cx, cy, 130, tick)) + motion(cx, cy, turn(v)) + bat("bat", cx, cy, turn(v), 3.1, 0)
-      + text(false, "note", polar(cx, cy, 136, tick)[0], 11, "middle", `MLB Avg ${T.short(avg)}`)
-      + text(false, "axis", cx - 120, cy + 18, "middle", T.domain[0]) + text(false, "axis", cx + 120, cy + 18, "middle", T.domain[1])
-      + text(false, "value", cx, 184, "middle", T.say(v));
+    return ring("track", cx, cy, 138, 150, 180, 360) + ring("band", cx, cy, 138, 150, turn(p5), turn(p95))
+      + line("avg", polar(cx, cy, 134, tick), polar(cx, cy, 154, tick)) + motion(cx, cy, turn(v), id) + bat("bat", cx, cy, turn(v), 3.8, 0)
+      + text(false, "note", polar(cx, cy, 160, tick)[0], 11, "middle", `MLB Avg ${T.short(avg)}`)
+      + text(false, "axis", cx - 144, cy + 18, "middle", T.domain[0]) + text(false, "axis", cx + 144, cy + 18, "middle", T.domain[1])
+      + text(false, "value", cx, 212, "middle", T.say(v));
   };
   const MOTION = {
     // where the bat just was
-    Echo: (cx, cy, deg) => [44, 33, 22, 11].map((back, i) => deg - back < 180 ? "" : bat(`echo echo${i}`, cx, cy, deg - back, 3.1, 0)).join(""),
+    Echo: (cx, cy, deg) => [44, 33, 22, 11].map((back, i) => deg - back < 180 ? "" : bat(`echo echo${i}`, cx, cy, deg - back, 3.8, 0)).join(""),
     // the ground it just covered, brightest at the bat
-    Sweep: (cx, cy, deg) => {
-      const from = Math.max(180, deg - 64), [x1, y1] = polar(cx, cy, 80, from), [x2, y2] = polar(cx, cy, 80, deg);
-      return deg - from < 1 ? "" : `<linearGradient id="wake" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop class="wake0" offset="0"/><stop class="wake1" offset="1"/></linearGradient>`
-        + ring("wake", cx, cy, 12, 105, from, deg);
+    Sweep: (cx, cy, deg, id) => {
+      const from = Math.max(180, deg - 64), [x1, y1] = polar(cx, cy, 98, from), [x2, y2] = polar(cx, cy, 98, deg);
+      return deg - from < 1 ? "" : `<linearGradient id="wake-${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop class="wake0" offset="0"/><stop class="wake1" offset="1"/></linearGradient>`
+        + `<g fill="url(#wake-${id})">${ring("", cx, cy, 14, 128, from, deg)}</g>`;
     },
     // where it is going
     Arrow: (cx, cy, deg) => {
-      const r = 92, to = Math.min(357, deg + 34), [x, y] = polar(cx, cy, r, to), wing = (d) => polar(x, y, 9, to + 90 + d).join(" ");
+      const r = 112, to = Math.min(357, deg + 34), [x, y] = polar(cx, cy, r, to), wing = (d) => polar(x, y, 9, to + 90 + d).join(" ");
       return to - deg < 12 ? "" : `<path class="path" d="M${polar(cx, cy, r, deg + 6).join(" ")}A${r} ${r} 0 0 1 ${x} ${y}M${wing(145)}L${x} ${y}L${wing(205)}"/>`;
     },
   };
@@ -141,13 +142,12 @@ const Charts = (() => {
       + text(false, "value", 0, 212, "start", T.say(v));
   }
 
-  // The card, in order. Bat speed is on it once for each way of showing the swing.
-  const FIGURES = [
-    ...Object.entries(MOTION).map(([version, motion]) => ({ trait: "bat_speed", version, height: 190, draw: speed(motion) })),
-    { trait: "attack_direction", height: 220, draw: direction },
-    { trait: "attack_angle", height: 220, draw: angle },
-    { trait: "tilt", height: 220, draw: tilt },
+  // The card, in order, and the ways its speed dial could show the swing.
+  const CARD = [
+    { trait: "bat_speed", draw: speed(MOTION.Sweep, "card") }, { trait: "attack_direction", draw: direction },
+    { trait: "attack_angle", draw: angle }, { trait: "tilt", draw: tilt },
   ];
+  const DEMOS = Object.entries(MOTION).map(([name, motion]) => ({ trait: "bat_speed", name, draw: speed(motion, name) }));
 
-  return { W, TRAITS: Object.fromEntries(TRAITS.map((T) => [T.key, T])), FIGURES };
+  return { W, H, TRAITS: Object.fromEntries(TRAITS.map((T) => [T.key, T])), CARD, DEMOS };
 })();

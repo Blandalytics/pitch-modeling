@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Swing Viz</title>
-<meta name="claude:search" content="A picture of an MLB hitter's average swing: bat speed, attack direction, attack angle and swing tilt, each against the league. Bat speed is drawn three ways, to pick one. Shows Swing+, Contact+ and Power+, and what each part of the swing adds to or takes from Whiff%, BAcon and HR/BBE, for every 2026 hitter with 100 tracked swings.">
+<meta name="claude:search" content="A picture of an MLB hitter's average swing: bat speed, attack direction, attack angle and swing tilt, each against the league. Three demos of the bat speed dial sit beside the card. Shows Swing+, Contact+ and Power+, and what each part of the swing adds to or takes from Whiff%, BAcon and HR/BBE, for every 2026 hitter with 100 tracked swings.">
 <meta name="color-scheme" content="dark">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,6 +31,7 @@
     <div class="plpd-pair" id="bats" role="group" aria-label="Bats" hidden></div>
   </div>
 
+  <div class="layout">
   <section class="card" id="card" aria-labelledby="name" hidden>
     <div class="top">
       <div>
@@ -41,13 +42,17 @@
         <li><svg width="22" height="14" aria-hidden="true"><line class="mark" x1="1" y1="7" x2="21" y2="7"/></svg><span id="legendName"></span></li>
         <li><svg width="22" height="14" aria-hidden="true"><line class="avg" x1="1" y1="7" x2="21" y2="7"/></svg>MLB Average</li>
         <li><svg width="22" height="14" aria-hidden="true"><rect class="band" width="22" height="14" rx="2"/></svg>5th to 95th Percentile</li>
-        <li><svg width="22" height="14" aria-hidden="true"><path class="better" d="M0 11 5 3l5 8Z"/><path class="better" d="M12 3l5 8 5-8Z"/></svg>Better</li>
-        <li><svg width="22" height="14" aria-hidden="true"><path class="worse" d="M0 11 5 3l5 8Z"/><path class="worse" d="M12 3l5 8 5-8Z"/></svg>Worse</li>
+        <li><svg width="22" height="14" aria-hidden="true"><path class="better" d="M0 11 5 3l5 8Z"/><path class="better" d="M12 3l5 8 5-8Z"/></svg>Better
+          <svg width="22" height="14" aria-hidden="true"><path class="worse" d="M0 11 5 3l5 8Z"/><path class="worse" d="M12 3l5 8 5-8Z"/></svg>Worse</li>
       </ul>
       <dl class="grades" id="grades" tabindex="0"></dl>
     </div>
     <div class="traits" id="traits"></div>
   </section>
+  <section class="demos" id="demos" aria-labelledby="demosName" hidden>
+    <h2 id="demosName">Bat Speed Demos</h2>
+  </section>
+  </div>
   <p class="status" id="status" role="status">Loading hitters</p>
 </main>
 <div class="plpd-tooltip" id="tip" role="tooltip" hidden></div>
