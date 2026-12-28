@@ -65,7 +65,7 @@ const Charts = (() => {
       about: "How fast the sweet spot of the bat is moving at contact.",
     },
     {
-      key: "attack_direction", name: "Attack Direction", domain: [-18, 18],
+      key: "attack_direction", name: "Attack Direction", domain: [-18, 18], top: -1, // pull is negative, and the high percentiles
       say: (v) => `${Math.abs(v).toFixed(1)}°${Math.abs(v) < 0.05 ? "" : v < 0 ? " Pull" : " Oppo"}`, short: (v) => `${Math.abs(v).toFixed(1)}°`,
       about: "Which way the sweet spot is moving at contact, seen from above. 0° is straight to center field.",
     },

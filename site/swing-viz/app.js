@@ -27,7 +27,8 @@
   const pool = data.hitters.filter((h) => h.swings >= data.pool);
   const others = Object.fromEntries([...Object.values(TRAITS).map((T) => [T.key, pool.map((h) => h.is[at(T)])]), ...GRADES.map((g, i) => [g, pool.map((h) => h.plus[i])])]);
   const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`;
-  const percentile = (key, v) => ordinal(Math.max(1, Math.min(99, Math.round(100 * others[key].filter((x) => x < v).length / others[key].length))));
+  const percentile = (key, v, top = 1) => ordinal(Math.max(1, Math.min(99, Math.round(100 * others[key].filter((x) => x * top < v * top).length / others[key].length))));
+  const ends = (T) => { const { p5, p95 } = data.fields[T.key]; return (T.top === -1 ? [p95, p5] : [p5, p95]).map(T.say); }; // the 5th and 95th percentiles
 
   // The card, once. A hitter only changes what is inside it.
   $("card").hidden = false;
@@ -62,8 +63,8 @@
     pair($("bats"), sides.map((x) => [x.bats, x.bats === "L" ? "Left" : "Right"]), h.bats, (side) => choose(sides.find((x) => x.bats === side)));
     $("grades").setAttribute("aria-label", GRADES.map((g, i) => `${g} ${Math.round(h.plus[i])}`).join(", "));
     for (const { T, plot, callout: el } of cells) {
-      const { avg, p5, p95 } = data.fields[T.key];
-      plot.setAttribute("aria-label", `${T.name}: ${T.say(h.is[at(T)])}. MLB average ${T.say(avg)}, 5th to 95th percentile ${T.say(p5)} to ${T.say(p95)}.`);
+      const [low, high] = ends(T);
+      plot.setAttribute("aria-label", `${T.name}: ${T.say(h.is[at(T)])}. ${percentile(T.key, h.is[at(T)], T.top)} percentile. MLB average ${T.say(data.fields[T.key].avg)}, 5th to 95th percentile ${low} to ${high}.`);
       callout(el, T.name, h.adds[at(T)]);
     }
     cancelAnimationFrame(frame);
@@ -127,8 +128,8 @@
       return `<strong>${T.name}</strong>What this part of the swing does to each rate, next to MLB average on the same pitches. BAcon is 1 minus outs per batted ball, and HR/BBE is home runs per batted ball.`;
     }
     if (!T) return `<strong>${esc(hitter.name)}</strong>` + rows(GRADES.map((g, i) => [g, `${Math.round(hitter.plus[i])}, ${percentile(g, hitter.plus[i])} Percentile`]));
-    const { avg, p5, p95 } = data.fields[T.key], v = hitter.is[at(T)];
-    return `<strong>${T.name}</strong>` + rows([[esc(hitter.name), T.say(v)], ["Percentile", percentile(T.key, v)], ["MLB Average", T.say(avg)], ["5th Percentile", T.say(p5)], ["95th Percentile", T.say(p95)]]);
+    const v = hitter.is[at(T)], [low, high] = ends(T);
+    return `<strong>${T.name}</strong>` + rows([[esc(hitter.name), T.say(v)], ["Percentile", percentile(T.key, v, T.top)], ["MLB Average", T.say(data.fields[T.key].avg)], ["5th Percentile", low], ["95th Percentile", high]]);
   }
   function open(el, x) {
     tip.innerHTML = say(el);
