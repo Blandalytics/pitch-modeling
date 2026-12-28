@@ -8,7 +8,7 @@ const Card = (() => {
   const SCALE = (RIGHT - MID - 51) / FW; // a figure's size in its box
 
   const GRADES = ["Contact+", "Power+", "Swing+"]; // the last sums up the other two, as PLV does on the pitcher cards
-  const STEPS = ["f", "d", "c", "b", "a", "top"]; // the letters' families on the pitcher cards, whose colors these take; top is A+
+  const STEPS = ["f", "d", "c", "b", "a", "top"]; // low to high, named for the pitcher cards' letters whose colors these take; top is A+
   const RATES = [ // good: which way helps the hitter
     { name: "Whiff%", good: -1, say: (v) => `${Math.abs(v).toFixed(1)}%` },
     { name: "BAcon", good: 1, say: (v) => (Math.abs(v) / 100).toFixed(3).replace("0.", ".") },
