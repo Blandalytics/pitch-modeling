@@ -1,0 +1,114 @@
+/* swing-grades page layout on top of PLPD (shared/plpd.css), after hitter-heatmaps. The card's own styles are in card.js. */
+:root{--hot:#f86b82; --warm:#fbb5c0; --cool:#adcfff; --cold:#5b9fff; /* the outcomes: better for the hitter to worse, as on the card */
+  --open:#242d55; /* table-row-hover, a little darker so that the red and the blue read at 4.5:1 on it */
+  --grade-f:#55e8ff; --grade-d:#adf6ff; --grade-c:#fff; --grade-b:#f7b8b9; --grade-a:#f4707c; --grade-top:#ffc277} /* the pitcher cards' */
+[hidden]{display:none !important}
+*{box-sizing:border-box}
+.page{max-width:1720px; margin:0 auto; padding:32px var(--layout-page-content-gutter) 64px; display:flex; flex-direction:column; gap:var(--space-600)}
+.controls{display:flex; flex-direction:column; gap:var(--space-400); position:relative; z-index:4} /* the hitter list over the table's sticky head */
+.row{display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-400)}
+.grow{flex:1 1 280px; max-width:520px}
+.grow .plpd-autocomplete{width:100%}
+#season,#team{width:auto; min-width:110px; font-variant-numeric:tabular-nums}
+#png{margin-left:auto}
+/* plpd's resting chip label is under 4.5:1 here */
+.controls .plpd-chip[aria-pressed=false]{color:var(--navy-300)}
+.controls .plpd-chip[aria-pressed=false]:hover{color:var(--brand-brand-cyan)}
+.suggest-list{--rows:10; max-height:calc(var(--rows) * 34px + 14px); overflow-y:auto; overscroll-behavior:contain;
+  scrollbar-width:thin; scrollbar-color:var(--navy-500) transparent}
+.suggest-list li span{white-space:nowrap}
+.suggest-list li small{min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--navy-300)}
+.suggest-list li.none{cursor:default; color:var(--navy-300)}
+input.num{height:40px; width:110px; padding:0 12px; border:1px solid var(--borders-border-tab); border-radius:var(--radius-lg);
+  background:var(--surfaces-surface-3); box-shadow:var(--shadow-pl-filter-search-input-inset); font-family:var(--font-text); font-size:14px;
+  font-weight:500; line-height:1.2; color:var(--text-text-cell); font-variant-numeric:tabular-nums}
+input.num:hover{background-color:#262940}
+input.num:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:2px}
+
+/* the leaderboard beside the card and as tall as it; one above the other when narrow. The card is 600px so that its
+   smallest text is 12 (card.js) and the whole table fits beside it on a wide screen */
+.split{display:grid; grid-template-columns:minmax(0, 1fr) 600px; gap:var(--space-600); align-items:start}
+.board{align-self:stretch}
+.board summary{cursor:pointer; width:max-content; max-width:100%; padding:2px 0 8px; font-family:var(--font-display); font-size:14px;
+  font-weight:600; color:var(--brand-brand-cyan)}
+.board summary .n{margin-left:8px; color:var(--text-text-nav); font-weight:500}
+.board summary:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:2px; border-radius:4px}
+@media (min-width:1241px){
+  .board:has(#boardBox[open]){container-type:size}
+  .board-wrap{max-height:calc(100cqh - 32px)}
+  .split:not(:has(#boardBox[open])){grid-template-columns:minmax(0, 1fr)}
+  .split:not(:has(#boardBox[open])) .stage{justify-self:center; max-width:760px}
+  .stage .empty{min-height:800px} /* the card's height, so that the board keeps its own */
+}
+#boardTable{width:100%}
+#boardTable th,#boardTable td{padding:6px; text-align:center; white-space:nowrap}
+#boardTable thead th{position:sticky; top:0; z-index:2; font-size:13px}
+#boardTable thead tr.group th{height:27px; padding-block:4px; color:var(--text-text-nav); font-weight:500; border-bottom:0}
+#boardTable thead tr.cols th{top:27px}
+#boardTable th button{all:unset; cursor:pointer}
+#boardTable th button:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:2px}
+#boardTable thead th:hover{color:var(--data-table-pl-data-table-cell-text)}
+#boardTable td{font-size:14px; font-variant-numeric:tabular-nums; background:var(--data-table-pl-data-table-scroll-base-bg)}
+#boardTable td.rk{color:var(--text-text-nav); width:1%}
+#boardTable td.none{text-align:left; color:var(--text-text-nav); cursor:default}
+#boardTable .who{position:sticky; left:0; z-index:1; text-align:left}
+#boardTable thead .who{z-index:3}
+#boardTable td.who a{color:var(--brand-brand-cyan); text-decoration:none; font-family:var(--font-display); font-weight:600}
+#boardTable td.who a:hover,#boardTable td.who a:focus-visible{text-decoration:underline}
+#boardTable td.who .meta{margin-left:8px; color:var(--text-text-nav); font-size:13px}
+#boardTable td.g{font-family:var(--font-display); font-weight:700}
+#boardTable .first{border-left:1px solid var(--data-table-pl-data-table-header-border)}
+#boardTable tbody tr[data-row]{cursor:pointer}
+#boardTable tbody tr[data-row]:hover td,#boardTable tbody tr.on td{background:var(--open)}
+#boardTable tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--brand-brand-cyan)}
+#boardTable tbody tr:last-child td{border-bottom:0}
+#boardTable .grade-f{color:var(--grade-f)} #boardTable .grade-d{color:var(--grade-d)} #boardTable .grade-c{color:var(--grade-c)}
+#boardTable .grade-b{color:var(--grade-b)} #boardTable .grade-a{color:var(--grade-a)} #boardTable .grade-top{color:var(--grade-top)}
+#boardTable .best{color:var(--hot)} #boardTable .good{color:var(--warm)} #boardTable .poor{color:var(--cool)} #boardTable .worst{color:var(--cold)}
+
+.stage{width:100%; min-width:0}
+.card{border-radius:var(--radius-xl); overflow:hidden; box-shadow:var(--shadow-pl-data-table-wrap-shadow)}
+.card svg{display:block; width:100%; height:auto}
+.card .tip{cursor:help}
+.card .tip:focus{outline:none}
+.card .tip:focus-visible .hit{stroke:var(--brand-brand-cyan); stroke-width:4}
+.empty{display:flex; align-items:center; justify-content:center; min-height:320px; margin:0; color:var(--text-text-nav); text-align:center}
+
+.tooltip{position:fixed; z-index:10; top:0; left:0; max-width:min(320px, calc(100vw - 24px)); pointer-events:none}
+.tooltip strong{display:block; margin-bottom:6px; font-family:var(--font-display); font-weight:700; color:var(--base-white)}
+.tooltip p{margin:0 0 8px}
+.tooltip dl{margin:0; display:grid; grid-template-columns:auto auto; gap:4px 16px}
+.tooltip dt{color:var(--navy-300)}
+.tooltip dd{margin:0; text-align:right; font-weight:500; color:var(--base-white); font-variant-numeric:tabular-nums}
+
+.how .plpd-prose p{margin:0 0 10px}
+.how .plpd-prose p:last-child{margin-bottom:0}
+.how summary{display:flex; align-items:center; gap:10px; cursor:pointer; list-style:none; width:max-content}
+.how summary::-webkit-details-marker{display:none}
+.how summary::before{content:""; width:8px; height:12px; background:var(--brand-brand-cyan);
+  clip-path:polygon(0 12%, 22% 0, 100% 50%, 22% 100%, 0 88%, 58% 50%); transition:transform .15s}
+.how details[open] summary::before{transform:rotate(90deg)}
+.how summary:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:4px; border-radius:4px}
+.how details[open] summary{margin-bottom:10px}
+
+@media (max-width:1240px){
+  .split{grid-template-columns:minmax(0, 1fr)}
+  .stage{max-width:760px; justify-self:center}
+  .board-wrap{max-height:min(45vh, 420px)}
+}
+@media (max-width:640px){
+  .page{padding:20px 8px 48px; gap:var(--space-400)}
+  .plpd-page-header{padding:0 8px}
+  .controls{padding:16px 12px 12px}
+  .row{gap:12px}
+  .row > .plpd-filter-field{flex:1 1 40%}
+  .row > .grow{flex-basis:100%; max-width:none; order:-1}
+  #season,#team,input.num{width:100%}
+  #png{flex:1 1 40%; margin-left:0}
+  #boardTable td.who .meta{display:none}
+  #boardTable td.who{max-width:150px; overflow:hidden; text-overflow:ellipsis}
+}
+@media (pointer:coarse){.controls .plpd-chip,.controls .plpd-btn,.controls select,.controls input{min-height:44px} .controls .plpd-autocomplete__input{font-size:16px}}
+@media (prefers-reduced-motion:reduce){.how summary::before{transition:none}}
+h1,h2{text-wrap:balance}
+p{text-wrap:pretty}

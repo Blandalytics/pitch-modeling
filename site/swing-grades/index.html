@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Swing Grades: Swing+, Contact+, Power+ and HR Power+ for every MLB hitter since 2023, from how the bat moves, with a sortable leaderboard and a card for each hitter.">
+<title>Swing Grades</title>
+<link rel="icon" href="https://res.cloudinary.com/dduabusaf/image/upload/v1772839606/teal_letter_logo_owufaj.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700;9..40,900&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shared/plpd.css?v=3">
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body class="plpd">
+<main class="page">
+  <header class="plpd-page-header">
+    <h1 class="plpd-page-header__title">Swing Grades</h1>
+    <p class="plpd-page-header__meta">What a hitter's bat path is worth, and what it does to their results</p>
+  </header>
+
+  <section class="plpd-pane controls" aria-label="Options">
+    <div class="row">
+      <div class="plpd-filter-field">
+        <label class="plpd-filter-field__label" for="season">Season</label>
+        <select id="season" class="plpd-filter-dropdown" disabled></select>
+      </div>
+      <div class="plpd-filter-field grow">
+        <label class="plpd-filter-field__label" for="playerQ">Hitter</label>
+        <div class="plpd-autocomplete">
+          <input id="playerQ" class="plpd-autocomplete__input" type="text" placeholder="Name or MLBAM ID" autocomplete="off" autocapitalize="off"
+            autocorrect="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="playerList" disabled>
+          <ul id="playerList" class="plpd-autocomplete__menu suggest-list" role="listbox" aria-label="Hitters" hidden></ul>
+        </div>
+      </div>
+      <div class="plpd-filter-field" id="sideField" hidden>
+        <span class="plpd-filter-field__label" id="sideLabel">Batting</span>
+        <div class="plpd-chips" role="group" aria-labelledby="sideLabel" id="side"></div>
+      </div>
+      <button class="plpd-btn" id="png" type="button" disabled>Share image ▾</button>
+    </div>
+    <div class="row">
+      <div class="plpd-filter-field">
+        <label class="plpd-filter-field__label" for="team">Team</label>
+        <select id="team" class="plpd-filter-dropdown" disabled></select>
+      </div>
+      <div class="plpd-filter-field">
+        <label class="plpd-filter-field__label" for="min">Min Swings</label>
+        <input id="min" class="num" type="number" min="0" step="50" inputmode="numeric" disabled>
+      </div>
+      <div class="plpd-filter-field">
+        <span class="plpd-filter-field__label" id="batsLabel">Bats</span>
+        <div class="plpd-chips" role="group" aria-labelledby="batsLabel" id="bats"></div>
+      </div>
+    </div>
+    <p class="plpd-status" id="status" aria-live="polite">Loading hitters…</p>
+  </section>
+
+  <div class="split" id="split" hidden>
+    <section class="board" id="board" aria-label="Leaderboard">
+      <details id="boardBox" open>
+        <summary id="boardSum">Leaderboard</summary>
+        <div class="plpd-table-wrap board-wrap"><table class="plpd-table" id="boardTable"></table></div>
+      </details>
+    </section>
+    <section class="stage" id="stage" aria-label="Card">
+      <div class="card" id="card"></div>
+      <p class="plpd-pane empty" id="empty" hidden></p>
+    </section>
+  </div>
+
+  <section class="plpd-pane how">
+    <details>
+    <summary><h2 class="plpd-pane__title">How It Works</h2></summary>
+    <div class="plpd-prose">
+      <p><b>The grades</b> read four things about a swing: bat speed, swing tilt, attack direction and attack angle. Two models turn them into the chance of each outcome, compared with MLB swings at the same location, in the same count, by the same hands. The models never see what happened to the pitch, its velocity or its movement. 100 is that season's average MLB swing, and 15 points is one standard deviation between hitters.</p>
+      <p><b>Contact+</b> is the value of whiffing and fouling less, with every ball in play worth the average one.</p>
+      <p><b>Power+</b> is the value of what a ball in play becomes, over the average ball in play.</p>
+      <p><b>HR Power+</b> is the home run part of Power+.</p>
+      <p><b>Swing+</b> is Contact and Power added together, in runs. It is not the average of the two grades.</p>
+      <p><b>The outcomes</b> are what the models expect from the hitter's swings, not what happened. Whiff%, Foul% and In Play% are shares of all swings. BAcon is 1 minus outs per batted ball, and 1B%, 2B%, 3B% and HR/BBE are shares of batted balls. Triples are nearly the same for everyone, because they come from a hitter's legs. Red helps the hitter and blue hurts, from the 10th, 30th, 70th and 90th percentiles of hitters with enough swings. Foul% has no color, because a foul can go either way.</p>
+      <p><b>On the card</b>, the numbers under each picture are what that part of the swing adds to or takes from the hitter's Whiff%, BAcon and HR/BBE, next to MLB average on the same pitches. White is within 0.25% or .0025 of no change. The gray band holds the middle 90% of hitters.</p>
+      <p><b>Who is here.</b> <span id="who"></span></p>
+      <p><b>Limits.</b> The grades cannot see swing decisions or how squarely the ball was hit, so hitters who live on those are sold short. The predictions come from 2023 to 2026, the seasons shown.</p>
+      <p>Data: Baseball Savant bat tracking, regular season. Tracking began on July 14, 2023.</p>
+    </div>
+    </details>
+  </section>
+</main>
+<div class="plpd-tooltip tooltip" id="tip" role="tooltip" hidden></div>
+<script src="/shared/share-image.js?v=2"></script>
+<script src="charts.js?v=1"></script>
+<script src="card.js?v=1"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

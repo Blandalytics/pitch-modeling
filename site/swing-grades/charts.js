@@ -1,4 +1,4 @@
-/* Swing Viz's figures, for the card (card.js). Each one is drawn 360 by 222 from the hitter's own numbers, and every
+/* The Swing Grades card's figures (card.js draws it). Each one is drawn 360 by 222 from the hitter's own numbers, and every
    angle on it is the true angle.
 
    Drawings are for a right-handed bat and mirrored for a left-handed one. Shapes go through `flip`, which
