@@ -14,8 +14,8 @@ hands) and the bat's path together, so that neither gets credit for the other:
     3. effect   yes ~ context + effect(count) * centered index, for hitters step 1 did not see
 
 Step 3 undoes the shrinkage that smoothing causes, and lets a stage matter more in some counts. A
-small part of step 1 is a second loss: the average index of a hitter's season against their rate
-over context in the season after it, and in the season before it. It keeps what is the hitter's.
+fifth of step 1 is a second loss: the average index of a hitter's season against their rate over
+context in the season after it, and in the season before it. It keeps what is the hitter's.
 
 Runs come in only at the end, as prices for the outcomes. "Runs over context" below are the observed
 ones (Savant's change in run expectancy, per 100 swings) less the league's average there, and no
@@ -43,7 +43,7 @@ from swing_plus_fit import FOLDS, corr, pairs, three
 
 KNOTS = {"bat_speed": 7, "tilt": 7, "attack_direction": 13, "attack_angle": 7}
 LAM = {"contact": 0.3, "batted_ball": 1.0}  # smoothing, against the average diagonal of the information
-HITTER = 0.05  # the other seasons' share of the loss
+HITTER = 0.2  # the other seasons' share of the loss
 TOGETHER = 0.25  # how far a count's effect may sit from the average one (a prior's sd)
 RIDGE = 1.0  # on the context
 START = 150_000  # rows for the first Newton steps
@@ -131,7 +131,8 @@ class Fit:
 
     def stage(self, on: np.ndarray, yes: np.ndarray, lam: float, share: float = HITTER):
         """One logit, for each set of groups in keeps: the bat path's coefficients (K, keeps), the
-        league's log-odds by context (contexts, keeps) and its index by context, by coefficient."""
+        league's log-odds by context (contexts, keeps), its index by context, by coefficient, and how
+        much the last step still moved a row's log-odds."""
         K, G, rng = self.K, max(self.group) + 1, np.random.default_rng(0)
         n, rate = on.sum(), yes[on].mean()
         b = np.zeros(self.D)
@@ -181,14 +182,30 @@ class Fit:
             a, y = x[self.here[q]], over[self.there[q]]
             Hh[k], gh[k], loss[k] = (a.T * w[q] * spread) @ a, a.T @ (w[q] * y), (w[q] * y**2).sum() / spread
 
-        # each set of groups: a step from the fit to everyone, then one that corrects it
         size = np.bincount(self.group[on], minlength=G)
-        B, inverse, pull = np.repeat(b[:, None], len(self.keeps), 1), [], []
+        pull = []
         for keep in self.keeps:
             f = share / (1 - share) * size[keep].sum() / loss[keep].sum()
             pull.append((f * Hh[keep].sum(0), f * gh[keep].sum(0)))
+
+        # Newton again for everyone, now on both losses. The information has to follow: with the first
+        # fit's, the foul stage jumps back and forth between two answers
+        for _ in range(8):
+            A, slope = H.sum(0) + Q, g.sum(0) - Q @ b
+            A[:K, :K] += pull[0][0]
+            slope[:K] += pull[0][1] - pull[0][0] @ b[:K]
+            step = np.linalg.solve(A, slope)
+            moved = np.sqrt(step @ H.sum(0) @ step / n)
+            b = b + step
+            H, g = information(b)
+            if moved < 0.01:
+                break
+
+        # each set of groups: a step from the fit to everyone, then one that corrects it
+        B, inverse, moved = np.repeat(b[:, None], len(self.keeps), 1), [], np.zeros(len(self.keeps))
+        for j, keep in enumerate(self.keeps):
             A = H[keep].sum(0) + Q
-            A[:K, :K] += pull[-1][0]
+            A[:K, :K] += pull[j][0]
             inverse.append(np.linalg.inv(A))
         for again in (False, True):
             if again:
@@ -198,11 +215,13 @@ class Fit:
             for j, keep in enumerate(self.keeps):
                 slope = (g[keep, :, j] if again else g[keep]).sum(0) - Q @ B[:, j]
                 slope[:K] += pull[j][1] - pull[j][0] @ B[:K, j]
-                B[:, j] += inverse[j] @ slope
+                step = inverse[j] @ slope
+                B[:, j] += step
+                moved[j] = np.sqrt(step @ H[keep].sum(0) @ step / size[keep].sum())
         gather = [np.linalg.solve(A[K:, K:] + np.diag(self.ridge), A[K:, :K])
                   for A in (H[keep].sum(0) for keep in self.keeps)]  # fmt: skip
         league = np.stack([B[K:, j] + gather[j] @ B[:K, j] for j in range(len(self.keeps))], 1)
-        return B[:K], league, gather
+        return B[:K], league, gather, moved.max()
 
 
 def by_count(league, index, count, yes) -> tuple[np.ndarray, np.ndarray]:
@@ -285,7 +304,7 @@ def main() -> None:
     counts = slice(len(league.W[0]) - len(seasons) - 300, len(league.W[0]) - len(seasons))
     for k, (model, name) in enumerate(bat.STAGES):
         on, yes = outcome >= k, outcome == k
-        coef, base, gather = fit.stage(on, yes, LAM[model])
+        coef, base, gather, moved = fit.stage(on, yes, LAM[model])
         for j in range(1 + FOLDS, len(keeps)):  # fitted without the last season: it is like the one before
             base[-1, j], gather[j][-1] = base[-2, j], gather[j][-2]
         for first, (kind, out) in zip((1, 1 + FOLDS), odds.items()):
@@ -304,7 +323,7 @@ def main() -> None:
                 arrays["league_index"][:, :, k] = np.stack(
                     [gather[0][:, i:j] @ coef[i:j, 0] for i, j in zip(edge, edge[1:])], 1)
                 print(f"{model:12s}{name:8s}{on.sum():>10,} swings, {yes[on].mean():.3f} of them, effect "
-                      f"{effect.min():.2f} to {effect.max():.2f} by count")  # fmt: skip
+                      f"{effect.min():.2f} to {effect.max():.2f} by count, last step {moved:.4f}")  # fmt: skip
 
     # chances -> runs, and the league's averages of them
     price = bat.prices()[count]

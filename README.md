@@ -308,13 +308,13 @@ month.
 
 | model | stage | swings | how often | effect by count | of what context leaves, explained |
 |---|---|---|---|---|---|
-| contact | whiff | 1,109,883 | 25.7% | 1.12 to 1.33 | 22.4% |
-| | foul, if not a whiff | 825,129 | 51.8% | 1.24 to 1.34 | 7.0% |
-| batted ball | out, if in play | 398,004 | 67.9% | 1.05 to 1.32 | 1.3% |
-| | single, if a hit | 127,893 | 64.6% | 1.09 to 1.37 | 2.2% |
-| | double, if more than a single | 45,235 | 54.9% | 1.00 to 1.25 | 1.7% |
-| | triple, if not a double | 20,402 | 10.8% | 0.95 to 1.38 | 0.1% |
-| | (home run, the rest) | | | | 5.8% |
+| contact | whiff | 1,109,883 | 25.7% | 1.23 to 1.49 | 21.3% |
+| | foul, if not a whiff | 825,129 | 51.8% | 1.28 to 1.54 | 5.1% |
+| batted ball | out, if in play | 398,004 | 67.9% | 1.10 to 1.32 | 1.2% |
+| | single, if a hit | 127,893 | 64.6% | 1.27 to 1.58 | 2.2% |
+| | double, if more than a single | 45,235 | 54.9% | 1.09 to 1.33 | 1.5% |
+| | triple, if not a double | 20,402 | 10.8% | 1.17 to 1.67 | 0.0% |
+| | (home run, the rest) | | | | 5.5% |
 
 (The last column is for the outcome itself, among all swings or all balls in play.)
 
@@ -346,20 +346,20 @@ times what a home run is worth over that context's average ball in play, less th
 
 Every run of a grade belongs to one part (`contact_from_bat_speed` and so on), averaged over the orders in
 which the four could be put in. 100 is the season's average swing and 15 points is one standard deviation
-between hitter-seasons, as for Stuff+, so single swings range much wider: the middle 80% run from 14
-to 202. The average grade is within 0.05 runs of zero in every count and every part of the zone.
+between hitter-seasons, as for Stuff+, so single swings range much wider: the middle 80% run from 27
+to 189. The average grade is within 0.07 runs of zero in every count and every part of the zone.
 
 | part | share of regulars' Swing+ | what it does to the outcomes | spread between swings | between regulars |
 |---|---|---|---|---|
-| `bat_speed` | 89% | faster balls in play leave the yard: 3% home runs at 70 mph and 11% at 80 on a middle pitch. Whiffs are fewest near 57 mph | 1.89 | 0.77 |
-| `tilt` | 10% | steep swings miss and foul more and do more damage. Best on low pitches, a little worse at the top | 1.19 | 0.27 |
-| `attack_direction` | 4% | 10 to 15° to the pull side (negative) is where the home runs are, over the middle and in. The other way is singles, and best on outside pitches. Far off either side is a whiff | 2.96 | 0.27 |
-| `attack_angle` | -3% | more climb is more home runs, until fouls take over past about 20°, or whiffs on low pitches | 1.70 | 0.18 |
+| `bat_speed` | 95% | faster balls in play leave the yard: 2.5% home runs at 70 mph and 11% at 80 on a middle pitch. Whiffs are fewest near 59 mph | 2.08 | 0.86 |
+| `tilt` | 9% | steep swings miss and foul more and do more damage. Best on low pitches, a little worse at the top | 1.16 | 0.29 |
+| `attack_direction` | 0% | 10 to 15° to the pull side (negative) pays best over the middle and in, and home runs peak just past it. The other way is singles, and best on outside pitches. Far off either side is a whiff | 2.62 | 0.23 |
+| `attack_angle` | -4% | more climb is more home runs, until fouls take over past about 20°, or whiffs on low pitches | 1.83 | 0.19 |
 
 (Share: the part's covariance with Swing+ over the variance of Swing+, so the four add to 100%, and a negative
 one tends to offset the others. Regulars have 500+ swings, and the parts are in this order everywhere. Spread:
 the standard deviation of what the part adds, in runs per 100 swings. From one swing to the next, attack
-direction matters most, at 53% of the variance.)
+direction matters most, at 44% of the variance.)
 
 **Each outcome next season**: a hitter's rate over the league's on the same pitches, against what bat path
 said this season and against their own rate this season. Everything below is for hitters the fit did not
@@ -367,7 +367,7 @@ see (1,710 pairs of seasons from one side of the plate, weighted by the harmonic
 
 | correlation of this season's | whiff | foul | in play | out | single | double | triple | home run |
 |---|---|---|---|---|---|---|---|---|
-| bat path alone | .63 | .29 | .54 | .44 | .37 | .17 | -.03 | .66 |
+| bat path alone | .63 | .27 | .58 | .44 | .38 | .19 | .00 | .66 |
 | the hitter's own rate | .81 | .49 | .74 | .25 | .20 | .14 | .31 | .57 |
 
 **Runs next season.** "Over context" is observed runs (Savant's change in run expectancy) less the
@@ -375,7 +375,7 @@ league's for the same location, count and hands. Neither model is shown them:
 
 | correlation of this season's | runs over context | into 2024 | into 2025 | into 2026 | raw observed runs | with itself |
 |---|---|---|---|---|---|---|
-| bat path alone | .43 | .48 | .42 | .39 | .39 | .83 |
+| bat path alone | .42 | .47 | .42 | .39 | .38 | .85 |
 | runs over context | .36 | .29 | .43 | .36 | .32 | .36 |
 | raw observed runs | .32 | .26 | .39 | .31 | .30 | .30 |
 | average bat speed | .34 | .41 | .35 | .28 | .31 | .91 |
@@ -385,7 +385,8 @@ With 2026 left out of the fit as well, it predicts 2026 at .39, against .36 for 
 for bat speed. Runs repeat so little that a perfect grade would top out near .60.
 
 Against the version before it, one model fitted straight to observed runs over context, on the same split
-of hitters and with 95% intervals from resampling them. (Measured before switch hitters were split by side.
+of hitters and with 95% intervals from resampling them. (Measured before switch hitters were split by side, and
+with the hitters' other seasons at a twentieth of the loss instead of a fifth.
 Pairs are now smaller, so every correlation above is a little lower than it was, runs' own included.)
 
 | predicting | one model of runs | two of outcomes | difference |
@@ -401,61 +402,71 @@ HR Power+ against home runs per swing over context:
 
 | correlation of this season's | home runs next season | with itself |
 |---|---|---|
-| HR Power+ | .59 | .84 |
+| HR Power+ | .59 | .85 |
 | Power+ | .51 | .90 |
 | home runs per swing over context | .51 | .51 |
 | average bat speed | .50 | .91 |
 
-Its average agrees with itself at r = .5 after about 17 swings. Among regulars it follows Power+ at .85. They
+Its average agrees with itself at r = .5 after about 15 swings. Among regulars it follows Power+ at .86. They
 part where the rest of Power does: singles and doubles the other way raise only Power+.
 
 **What the grade means for one swing.** Tenths of all swings by grade, for hitters the fit did not see:
 
 | tenth | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| grade, runs per 100 | -7.6 | -3.5 | -2.3 | -1.4 | -0.6 | +0.1 | +1.0 | +2.2 | +4.0 | +8.1 |
-| runs over context | -7.6 | -4.0 | -2.8 | -1.9 | -1.1 | -0.2 | +0.8 | +2.2 | +4.7 | +9.8 |
-| the same, against the hitter's own average | -7.6 | -3.8 | -2.8 | -1.9 | -1.0 | -0.2 | +0.8 | +2.4 | +4.6 | +9.6 |
+| grade, runs per 100 | -7.3 | -3.3 | -2.1 | -1.3 | -0.6 | +0.1 | +0.9 | +2.0 | +3.7 | +7.9 |
+| runs over context | -7.4 | -3.9 | -2.7 | -1.7 | -1.0 | -0.1 | +0.8 | +2.3 | +4.5 | +9.3 |
+| the same, against the hitter's own average | -7.4 | -3.8 | -2.7 | -1.7 | -1.0 | -0.1 | +0.8 | +2.4 | +4.5 | +9.1 |
 
 **By number of swings**, against runs over context in the other half of the season:
 
 | swings seen | 25 | 50 | 100 | 200 | 400 |
 |---|---|---|---|---|---|
-| bat path alone | .24 | .28 | .32 | .34 | .34 |
+| bat path alone | .25 | .29 | .32 | .34 | .34 |
 | runs over context | .09 | .12 | .17 | .21 | .25 |
 | average bat speed | .26 | .27 | .28 | .29 | .30 |
-| bat path alone, against itself in the other half | .42 | .59 | .74 | .85 | .91 |
+| bat path alone, against itself in the other half | .49 | .65 | .79 | .88 | .93 |
 
-The average agrees with itself at r = .5 after about 35 swings.
+The average agrees with itself at r = .5 after about 27 swings.
 
 **How it is fitted.** Each stage is fitted to its outcomes, one swing at a time, with smoothing. A
-twentieth of the loss is the average index of a hitter's season against their rate over context in the
+fifth of the loss is the average index of a hitter's season against their rate over context in the
 seasons after and before it. The effect by count is then fitted on hitters the index did not see, which
 undoes the shrinkage that smoothing causes. Correlations below are with next season's runs over context:
 
 * Boosted trees (LightGBM) for the stages: better on a single swing (.176 against .157) but worse next
   season (.36 alone, up to .39 mixed in). They learn how a swing meets its pitch, and that is not the hitter's.
-* Without the hitters' other seasons in the loss: .427. With them at 15 or 30%, Contact is predicted better
-  (up to .62) and the total slightly worse (.425 to .43).
+* A different share of the loss for the hitters' other seasons (below). A fifth gives a steadier grade and a
+  better Contact for the same prediction of the total, and single swings pay for it, fouls most of all.
 * One effect for every count instead of twelve, or a separate curve with two strikes: no different. The
   count matters mostly through its prices.
+
+(The trees and the effects by count were compared at a twentieth.)
+
+| share for the other seasons | 0% | 5% | 10% | **20%** | 35% | 50% | 75% |
+|---|---|---|---|---|---|---|---|
+| the grade with itself next season | .80 | .83 | .84 | **.85** | .86 | .86 | .84 |
+| swings until it agrees with itself at .5 | 46 | 35 | 31 | **27** | 24 | 24 | 32 |
+| next season's runs over context | .419 | .425 | .425 | **.422** | .417 | .413 | .406 |
+| next season's Contact runs over context | .545 | .588 | .597 | **.609** | .619 | .625 | .624 |
+| next season's Power runs over context | .570 | .581 | .583 | **.583** | .582 | .581 | .578 |
 
 **Limits.**
 
 * It cannot see a whiff or how flush the contact was, so hitters who live on those are sold short.
-  Among regulars it follows Power+ (.87) and runs against Contact+ (-.33).
+  Among regulars it follows Power+ (.89) and runs against Contact+ (-.35).
 * It knows nothing about triples, which are the hitter's legs.
 * A switch hitter's smaller side is less certain. In 95 seasons with 150 or more swings from both sides, the two
-  grades correlate at .53 and sit about 8 points apart, and sampling alone would put them about 4 apart.
+  grades correlate at .52 and sit about 8 points apart, and sampling alone would put them about 4 apart.
 * Velocity, movement and pitch type are not controlled for.
 * The fastest swings are graded a little high: above 81 mph (2% of swings) the grade says +5.8 runs per 100
   and they returned +4.4.
 * Who swings at what still shows a little. Hitters who swing at higher pitches grade lower (-.31) and
-  those who chase more grade higher (.19). A swing at a bad pitch is only compared with others at it.
+  those who chase more grade higher (.20). A swing at a bad pitch is only compared with others at it.
 * A curve holds the other three fields still, so its ends describe swings that almost never happen.
-* Another sample of swings moves a regular about 3 points. That is how steady the grade is, not how
+* Another sample of swings moves a regular about 2.5 points. That is how steady the grade is, not how
   close it is to the hitter's true value.
-* 15 points is 0.77 runs per 100 swings here and 1.04 in Swing+.
+* 15 points is 0.84 runs per 100 swings here and 1.04 in Swing+.
 * `miss_distance` is filled in only on whiffs, so having it gives the result away.
 
 `swing_plus_bat_fit.py` refits it from `swing_plus.py --swings` files in about four minutes, with 7 GB of
@@ -516,7 +527,7 @@ The last column is the median wait after a full step when checking after every g
   moved the same way in the other half of the games.
 
 **Swing+ does not decide any of it.** Every row has Swing+, Contact+ and Power+ (from `swing_plus_bat.py`)
-before and after, with a 95% margin, to say whether the change helped. It takes about 280 swings on each
+before and after, with a 95% margin, to say whether the change helped. It takes about 215 swings on each
 side to see 15 points, so four in five changes within a season are too close to call.
 
 Limits:
