@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swing Viz</title>
+<meta name="claude:search" content="Three versions of a picture of an MLB hitter's average swing: bat speed, attack direction, attack angle and swing tilt, each against the league. Shows Swing+, Contact+ and Power+, and what each part of the swing adds to or takes from Whiff%, BAcon and HR/BBE, for every 2026 hitter with 100 tracked swings.">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,500;9..40,700&family=Instrument+Sans:wght@400;500&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="page">
+  <header class="plpd-page-header">
+    <h1 class="plpd-page-header__title">Swing Viz</h1>
+    <img class="wordmark" src="wordmark.webp" width="232" height="45" alt="Pitcher List Stats">
+    <p class="plpd-page-header__meta">What a hitter's bat path does for Swing+, Contact+ and Power+</p>
+  </header>
+
+  <div class="tools">
+    <div class="plpd-autocomplete">
+      <div class="plpd-autocomplete__input">
+        <svg class="plpd-autocomplete__icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+        <input class="plpd-autocomplete__field" id="find" type="text" placeholder="Find a hitter" aria-label="Find a Hitter" autocomplete="off" spellcheck="false"
+          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="found">
+      </div>
+      <div class="plpd-autocomplete__menu" id="found" role="listbox" aria-label="Hitters" hidden></div>
+    </div>
+    <div class="plpd-pair" id="bats" role="group" aria-label="Bats" hidden></div>
+    <div class="plpd-pair" id="version" role="group" aria-label="Version"></div>
+  </div>
+
+  <div class="who">
+    <div>
+      <h2 id="name"></h2>
+      <p id="sub"></p>
+    </div>
+    <ul class="legend" aria-label="Legend">
+      <li><svg width="22" height="14" aria-hidden="true"><line class="mark" x1="1" y1="7" x2="21" y2="7"/></svg><span id="legendName"></span></li>
+      <li><svg width="22" height="14" aria-hidden="true"><line class="avg" x1="1" y1="7" x2="21" y2="7"/></svg>MLB Average</li>
+      <li><svg width="22" height="14" aria-hidden="true"><rect class="band" width="22" height="14" rx="2"/></svg>5th to 95th Percentile</li>
+      <li><svg width="22" height="14" aria-hidden="true"><path class="helps" d="M0 11 5 3l5 8Z"/><path class="helps" d="M12 3l5 8 5-8Z"/></svg>Helps</li>
+      <li><svg width="22" height="14" aria-hidden="true"><path class="hurts" d="M0 11 5 3l5 8Z"/><path class="hurts" d="M12 3l5 8 5-8Z"/></svg>Hurts</li>
+    </ul>
+  </div>
+
+  <div class="versions" id="versions"></div>
+  <p class="status" id="status" role="status">Loading hitters</p>
+</main>
+<div class="plpd-tooltip" id="tip" role="tooltip" hidden></div>
+<script src="charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
