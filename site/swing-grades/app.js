@@ -98,7 +98,7 @@
     grades: Card.GRADES.map((g) => { const v = h[gradeOf(g)]; return { value: v, step: step(v) }; }),
     parts: FIGURES.map((F) => {
       const T = TRAITS[F.trait], v = h.is[T.key], [low, high] = ends(T);
-      return { ...how(T, h), v, adds: h.adds[T.key], label: `${T.name}: ${T.say(v)}. ${percentile(T.key, v, T.top)} percentile. MLB average ${T.say(data.fields[T.key].avg)}, 5th to 95th percentile ${low} to ${high}.` };
+      return { ...how(T, h), v, adds: h.adds[T.key], label: `${T.name}: ${T.say(v)}. ${percentile(T.key, v, T.top)} percentile. MLB average ${T.say(data.fields[T.key].avg)}, 90% of hitters ${low} to ${high}.` };
     }),
   });
   const fit = () => ($("stage").clientWidth < 600 ? "tall" : "wide"); // no text under 12px in either
