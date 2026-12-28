@@ -43,6 +43,16 @@ const Charts = (() => {
     `<path class="${cls}" stroke-width="${f(2 / k)}" d="${batPath}" transform="translate(${f(x)} ${f(y)}) rotate(${f(deg)}) scale(${k}) translate(${-from} 0)"/>`;
   const line = (cls, a, b) => `<line class="${cls}" x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}"/>`;
   const circle = (cls, x, y, r) => `<circle class="${cls}" cx="${f(x)}" cy="${f(y)}" r="${f(r)}"/>`;
+  // A baseball's two seams, for a ball of radius r: arcs that bow in toward the middle, with stitches across them.
+  const seams = (x, y, r) => {
+    const off = 1.3, bow = 0.9, edge = Math.acos((off * off + bow * bow - 1) / (2 * off * bow)) * 180 / Math.PI; // where an arc meets the ball
+    const side = (sign) => {
+      const at = (k, a) => [f(sign * r * (off - k * Math.cos(rad(a)))), f(r * k * Math.sin(rad(a)))].join(" ");
+      const stitches = [-0.66, -0.33, 0, 0.33, 0.66].map((t) => `M${at(bow - 0.11, t * edge)}L${at(bow + 0.11, t * edge)}`).join("");
+      return `<path class="seam" d="M${at(bow, -edge)}A${f(bow * r)} ${f(bow * r)} 0 0 ${sign > 0 ? 0 : 1} ${at(bow, edge)}"/><path class="seam stitch" d="${stitches}"/>`;
+    };
+    return `<g transform="translate(${f(x)} ${f(y)}) rotate(-20)">${side(-1)}${side(1)}</g>`;
+  };
   const ring = (cls, cx, cy, r0, r1, a0, a1) => {
     const big = a1 - a0 > 180 ? 1 : 0, p = (r, a) => polar(cx, cy, r, a).join(" ");
     return `<path class="${cls}" d="M${p(r1, a0)}A${r1} ${r1} 0 ${big} 1 ${p(r1, a1)}L${p(r0, a1)}${r0 ? `A${r0} ${r0} 0 ${big} 0 ${p(r0, a0)}` : ""}Z"/>`;
@@ -113,7 +123,7 @@ const Charts = (() => {
     const start = polar(cx, cy, 130, turn(v)), end = polar(cx, cy, (BALL + 0.5) * k, turn(v));
     return flip(lefty, line("level", [84, cy], [354, cy]) + ring("track", cx, cy, 151, 163, turn(T.domain[1]), turn(T.domain[0]))
       + ring("band", cx, cy, 151, 163, turn(p95), turn(p5)) + line("avg", polar(cx, cy, 147, turn(avg)), polar(cx, cy, 167, turn(avg)))
-      + [96, 64, 32].map((d, i) => circle(`ball ghost${i}`, ...polar(cx, cy, d, -pitch), BALL * k)).join("") + circle("ball", cx, cy, BALL * k)
+      + [96, 64, 32].map((d, i) => circle(`ball ghost${i}`, ...polar(cx, cy, d, -pitch), BALL * k)).join("") + circle("ball", cx, cy, BALL * k) + seams(cx, cy, BALL * k)
       + arrow("path", polar(start[0], start[1], BARREL * k + CAP, -v), end) + circle("bat", ...start, BARREL * k))
       + text(lefty, "axis", 354, cy - 38, "end", "Pitch") + text(lefty, "axis", 354, cy + 28, "end", "Level")
       + text(lefty, "note", label[0], label[1] - 1, "end", "MLB Avg") + text(lefty, "note", label[0], label[1] + 16, "end", T.short(avg));
