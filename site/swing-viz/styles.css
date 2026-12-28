@@ -3,9 +3,9 @@
   --surface-1: #13152a; --surface-2: #181a2c; --base-white: #fff;
   --brand-cyan: #55e8ff; --brand-cyan-header: #73efff;
   --text-cell: #f0f1f5; --text-player: #f6f8fff5; --text-name: #f6f8fff5; --text-nav: #ebeae7; --draft-text-zero: #a9b0cc;
-  --chart-muted: #c4cdecd9;
-  --heat-hot: #f86b82; --heat-cold: #3a8dff;
-  --overlay-white-03: #ffffff08; --overlay-white-08: #ffffff14; --overlay-white-13: #ffffff21;
+  --card-bg: #292c42; --card-line: #a4aaca; --cyan-600: #37a2b7;
+  --heat-hot: #f86b82; --heat-warm: #fbb5c0; --heat-cool: #adcfff; --heat-cold: #5b9fff; /* the cold end lighter than PLDS's, to read at 4.5:1 on the card */
+  --overlay-white-08: #ffffff14;
   --overlay-white-25: #ffffff40; --overlay-white-32: #ffffff52; --overlay-white-50: #ffffff80;
   --surface-border-card: #2e3a5e; --row-hover: #293461; --input-field-bg: #6296e829; --input-field-border: #81ace440;
   --button-ledge-primary-face: #3a68b2; --button-ledge-primary-light-pressed: #73efff39;
@@ -21,12 +21,11 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 .page { max-width: 940px; margin: 0 auto; padding: 32px 24px 48px; display: grid; gap: 24px; }
 
-.plpd-page-header { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px 24px; }
+.plpd-page-header { display: grid; gap: 12px; }
 .plpd-page-header__title { font-family: var(--font-display); font-size: 36px; font-weight: 700; line-height: 36px; letter-spacing: 0; color: var(--brand-cyan); }
-.plpd-page-header__meta { grid-column: 1 / -1; font-size: 16px; line-height: 1.3; color: var(--text-name); }
-.wordmark { width: 188px; height: auto; flex: none; }
+.plpd-page-header__meta { font-size: 16px; line-height: 1.3; color: var(--text-name); }
 
-/* Hitter, side of the plate, and version where only one fits */
+/* Hitter, and side of the plate */
 .tools { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; position: relative; z-index: 2; }
 .plpd-autocomplete { position: relative; width: 320px; max-width: 100%; }
 .plpd-autocomplete__input { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--input-field-border); border-radius: var(--radius-lg); background: var(--input-field-bg); cursor: text; }
@@ -48,73 +47,55 @@ h1, h2, h3, h4, p, ul { margin: 0; padding: 0; }
 
 .status { font-size: 16px; }
 
-.card { padding: 24px; border-radius: var(--radius-2xl); background: linear-gradient(180deg, var(--overlay-white-08), var(--overlay-white-03) 60%); box-shadow: inset 0 0 0 1px var(--overlay-white-13); }
-.top { display: grid; grid-template-columns: auto 1fr; gap: 20px 32px; align-items: start; }
-.top h2 { font: 700 28px/1.2 var(--font-display); letter-spacing: 0; color: var(--brand-cyan-header); }
-.top p { line-height: 1.4; }
-.legend { list-style: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 20px; padding-top: 6px; font: 400 14px/20px var(--font-text); letter-spacing: 0; color: var(--text-cell); }
-.legend li { display: flex; align-items: center; gap: 8px; }
-.legend svg { flex: none; }
-.legend svg ~ svg { margin-left: 12px; } /* Better and Worse wrap together */
-.grades { grid-column: 1 / -1; justify-self: start; margin: 0; display: flex; align-items: flex-end; gap: 28px; }
-.grades > div { display: grid; gap: 4px; }
-.grades dt { font: 500 14px/18px var(--font-display); letter-spacing: 0; color: var(--text-cell); }
-.grades dd { margin: 0; font: 600 28px/32px var(--font-text); letter-spacing: 0; color: var(--base-white); }
-.grades > div:first-child dd { font-size: 64px; line-height: 60px; letter-spacing: -0.02em; }
-
-.traits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 36px; }
-.trait { display: flex; flex-direction: column; }
-.trait header { margin-bottom: 14px; }
-.trait h3 { font: 700 17px/22px var(--font-display); letter-spacing: 0; color: var(--text-player); }
-[data-tip] { cursor: help; }
-.callout { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: auto; padding-top: 14px; font: 400 14px/20px var(--font-text); letter-spacing: 0; color: var(--text-cell); cursor: help; }
-.callout b { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 20px; line-height: 28px; color: var(--base-white); white-space: nowrap; }
-.callout b.better { color: var(--heat-hot); }
-.callout b.worse { color: var(--heat-cold); }
-.callout svg { flex: none; fill: currentColor; }
-.grades:focus-visible, [data-tip]:focus-visible, .plot:focus-visible { outline: 2px solid var(--brand-cyan); outline-offset: 4px; border-radius: var(--radius-md); }
+/* The card, in its own units: 1500 across, as the pitcher cards are */
+.card svg { display: block; width: 100%; height: auto; border-radius: var(--radius-2xl); }
+.card text { font-family: var(--font-display); font-weight: 700; letter-spacing: 0; fill: var(--base-white); }
+.ground { fill: var(--card-bg); }
+.name { fill: url("#ink") !important; }
+.ink0 { stop-color: var(--brand-cyan); } .ink1 { stop-color: var(--cyan-600); }
+.bio, .key { font-size: 27px; } .key { font-size: 24px; }
+.card .bio, .card .key, .card .label, .card .axis { fill: var(--card-line); }
+.frame, .split { fill: none; stroke: var(--brand-cyan); stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.67; }
+.split { stroke-width: 2.8; }
+.title, .label, .grade, .value { text-anchor: middle; }
+.title { font-size: 42px; }
+.label { font-size: 32px; }
+.grade { font-size: 100px; }
+.effect { font-size: 42px; }
+.value { font-size: 32px; } /* in a figure's units, as .note and .axis are */
+.note, .axis { font-size: 15px; }
+.better, .card .better text, .card .grade.best { fill: var(--heat-hot); }
+.worse, .card .worse text, .card .grade.worst { fill: var(--heat-cold); }
+.card .grade.better { fill: var(--heat-warm); }
+.card .grade.worse { fill: var(--heat-cool); }
+.hit { fill: transparent; }
+.tip { cursor: help; }
+.tip:focus { outline: none; }
+.tip:focus-visible .hit { stroke: var(--brand-cyan); stroke-width: 4; }
 
 /* Figures */
-.plot { display: block; width: 100%; height: auto; overflow: visible; }
-.plot text { font: 400 14px var(--font-text); letter-spacing: 0; }
-.plot .value { font-size: 26px; font-weight: 600; fill: var(--base-white); }
-.plot .note { fill: var(--text-cell); }
-.plot .axis { fill: var(--chart-muted); }
-.plot * { vector-effect: non-scaling-stroke; }
 .track { fill: var(--overlay-white-08); }
 .band { fill: var(--overlay-white-25); }
 .avg { stroke: var(--base-white); stroke-width: 2; stroke-dasharray: 4 3; fill: none; }
-.mark { stroke: var(--brand-cyan); stroke-width: 2.5; stroke-linecap: round; }
 .path { stroke: var(--brand-cyan); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-.bat { stroke: var(--brand-cyan); stroke-width: 2; stroke-linejoin: round; fill: color-mix(in srgb, var(--brand-cyan) 22%, var(--surface-2)); }
+.bat { stroke: var(--brand-cyan); stroke-linejoin: round; fill: color-mix(in srgb, var(--brand-cyan) 22%, var(--card-bg)); }
+circle.bat { stroke-width: 2; }
 .wake { fill: url("#wake"); }
 .wake0 { stop-color: var(--brand-cyan); stop-opacity: 0; } .wake1 { stop-color: var(--brand-cyan); stop-opacity: 0.42; }
 .level { stroke: var(--overlay-white-50); stroke-width: 1; }
 .faint { stroke: var(--overlay-white-32); stroke-width: 1; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .ball { fill: var(--base-white); }
 .ghost0 { opacity: 0.12; } .ghost1 { opacity: 0.22; } .ghost2 { opacity: 0.36; }
-.better { fill: var(--heat-hot); }
-.worse { fill: var(--heat-cold); }
 
 .plpd-tooltip { position: fixed; z-index: 10; top: 0; left: 0; max-width: min(320px, calc(100vw - 24px)); padding: 12px; border: 1px solid var(--surface-border-card); border-radius: var(--radius-2xl); background: var(--surface-2); box-shadow: 0 16px 34px 0 rgba(0, 0, 0, 0.38); font: 400 14px/1.4 var(--font-text); letter-spacing: 0; color: var(--text-cell); pointer-events: none; }
 .plpd-tooltip strong { display: block; margin-bottom: 6px; font: 700 14px/18px var(--font-display); color: var(--base-white); }
+.plpd-tooltip p { margin-bottom: 8px; }
 .plpd-tooltip dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 4px 16px; }
 .plpd-tooltip dt { color: var(--draft-text-zero); }
 .plpd-tooltip dd { margin: 0; text-align: right; font-weight: 500; color: var(--base-white); }
 
-/* The figures stay wide enough for their labels to read at 12px. */
-@media (max-width: 859px) {
-  .top { grid-template-columns: 1fr; gap: 12px; }
-  .legend { justify-content: flex-start; padding-top: 0; }
-  .grades { margin-top: 12px; }
-}
 @media (max-width: 759px) {
-  .page { padding: 20px 12px 32px; gap: 20px; }
+  .page { padding: 20px 8px 32px; gap: 20px; }
   .plpd-page-header__title { font-size: 30px; line-height: 32px; }
-  .wordmark { width: 128px; }
   .plpd-autocomplete { width: 100%; }
-  .card { padding: 20px 12px 24px; }
-  .traits { grid-template-columns: minmax(0, 1fr); }
-  .legend { gap: 4px 12px; font-size: 13px; }
-  .legend li { gap: 6px; }
 }
