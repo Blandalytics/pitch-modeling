@@ -119,7 +119,7 @@ const Card = (() => {
 .swing-card .level { stroke: #ffffff80; stroke-width: 1; }
 .swing-card .faint { stroke: #ffffff52; stroke-width: 1; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .swing-card .ball { fill: #fff; }
-.swing-card .seam { fill: none; stroke: #c8102e; stroke-width: 1.3; } .swing-card .stitch { stroke-width: 0.8; }
+.swing-card .seam { fill: none; stroke: var(--hot); stroke-width: 1.3; } .swing-card .stitch { stroke-width: 0.8; }
 .swing-card .ghost0 { opacity: 0.12; } .swing-card .ghost1 { opacity: 0.22; } .swing-card .ghost2 { opacity: 0.36; }
 `;
 
