@@ -1,10 +1,11 @@
-"""Swing+ from the bat's path alone: a grade for every swing, read only from how the bat moved.
+"""Swing+: a grade for every swing, from how the bat moved, whether it met the ball and how squarely.
 
     python swing_plus_bat.py savant/ --out swings.csv --hitters hitters.csv    # Statcast exports
 
-Each swing is graded by four of the fields Savant gives for it: bat speed, swing path tilt, attack
-direction and attack angle. As in Stuff+ (score_pitches.py), outcomes are predicted first and
-priced after. Two models are chained:
+As in Stuff+ (score_pitches.py), outcomes are predicted first and priced after. It takes two steps.
+
+1. The bat's path: bat speed, swing path tilt, attack direction and attack angle, as Savant gives them.
+Two models are chained:
 
     contact       whiff / foul / in play                    for every swing
     batted ball   out / single / double / triple / home run for a ball in play
@@ -16,13 +17,26 @@ bases. A stage's log-odds are
 
 where the context is the pitch's batter-relative side, its height in the zone, the count and both
 hands. So a swing that moved like the league's average one on that pitch gets the league's outcomes
-there. The index adds one value for each part of the bat's path,
-listed here and everywhere by how much of the difference between hitters' Swing+ they explain:
+there. The index adds one value for each part of the bat's path, listed here and everywhere by how
+much of the difference between hitters' Swing+ they explain:
 
     bat_speed           a curve
     tilt                a surface with the pitch's height
     attack_direction    a surface with the pitch's distance in or out from the hitter
     attack_angle        a surface with the pitch's height
+
+2. What the bat did to the ball. A miss (foul tips are misses) is a whiff for certain. Contact rules
+the whiff out, and the later stages are read again with how squared up the ball was: its exit velocity
+as a share of the most that bat speed and pitch speed allow (1.23 * bat speed + 0.2116 * pitch speed).
+
+    a stage's log-odds = level + slope * (its log-odds from step 1) + surface(squared up, bat speed)
+
+What became of the ball (its launch angle, where it went, whether it was caught) is never used. Contact
+without an exit velocity, one foul in eight, is graded on its path and that it was contact.
+
+Part of a miss, and most of how flush one ball was hit, is the pitcher and luck. So a swing gets 60% of what
+the miss or contact changed and 40% of what squaring it up did (CREDIT): about the shares that carry over to
+the hitter's next season.
 
 The seven outcomes are then priced at the count's run values (constants/run_values_by_count.csv, the
 table Stuff+ uses), per 100 swings and over the league's average swing in the same context:
@@ -36,8 +50,10 @@ what it could become, and this is the last term of it:
 
     hr_power_runs = chance of a ball in play * chance it is a home run * (a home run - that average)
 
-Every run of a swing's grade belongs to one part ({contact,power}_from_<part>): what the part adds,
-averaged over the orders in which the four could be put in (Shapley values).
+Every run of a swing's grade belongs to one part ({contact,power}_from_<part>). The four of the bat's path
+are averaged over the orders in which they could be put in (Shapley values). made_contact is the credit for
+whether the bat met the ball, and squared_up for how squarely.
+Path+ is the grade of step 1 alone.
 
 A hitter's grade is the average of their swings. A switch hitter has two swings, so each side of the
 plate is graded as a hitter of its own, here and in the fit. The plus scale is Stuff+'s:
@@ -68,6 +84,9 @@ MODEL = HERE / "models" / "swing_plus_bat.npz"
 PRICES = HERE / "constants" / "run_values_by_count.csv"
 PARTS = {"bat_speed": None, "tilt": "z_n", "attack_direction": "x_b", "attack_angle": "z_n"}  # part -> location
 FIELDS = list(PARTS)
+CREDIT = {"made_contact": 0.6, "squared_up": 0.4}  # the parts of step 2, and how much of each is the swing's
+MET = list(CREDIT)
+SQUARE = {"squared_up": np.linspace(0.4, 1.02, 8), "bat_speed": np.linspace(48, 81, 5)}  # knots of its surface
 MODELS = {  # each model's outcomes in order; every one but the last is a stage
     "contact": ("whiff", "foul", "in_play"),
     "batted_ball": ("out", "single", "double", "triple", "home_run"),
@@ -84,11 +103,11 @@ SEGMENTS = ("contact", "power")
 SWINGS = ["S", "W", "F", "T", "X"]  # call codes: whiffs, fouls, foul tips, balls in play
 ID = ["season", "game_date", "game_pk", "at_bat_index", "pitch_number", "batter", "batter_name",
       "bat_team", "stand"]  # fmt: skip
-PLUS = {"swing": "Swing+", "contact": "Contact+", "power": "Power+", "hr_power": "HR Power+"}
+PLUS = {"swing": "Swing+", "contact": "Contact+", "power": "Power+", "hr_power": "HR Power+", "path": "Path+"}
 
 
 def swings(raw: pd.DataFrame) -> pd.DataFrame:
-    """Savant pitches -> every swing with its bat tracking and context. Bunts are not swings."""
+    """Savant pitches -> every swing with its bat tracking, context and contact. Bunts are not swings."""
     d = abs_2026.apply_zone(savant_swings.to_statfast(raw), abs_2026.load(HERE / "constants" / abs_2026.FILE))
     code = d["call_code"].fillna("").to_numpy(object)
     bunt = d["event_desc"].fillna("").str.contains("bunt", case=False).to_numpy(bool) & (code == "X")
@@ -96,6 +115,8 @@ def swings(raw: pd.DataFrame) -> pd.DataFrame:
     d["x_b"] = d["plate_x"] * np.where(d["stand"] == "R", -1.0, 1.0)  # as in Stuff+ (score_pitches.py)
     d["z_n"] = (d["plate_z"] - d["sz_bot"]) / (d["sz_top"] - d["sz_bot"])
     d["platoon"] = (d["p_throws"] == d["stand"]).astype(int)
+    d["missed"] = d["call_code"].isin(["S", "W", "T"]).to_numpy(bool)
+    d["squared_up"] = (d["launch_speed"] / (1.23 * d["bat_speed"] + 0.2116 * d["release_speed"])).mask(d["missed"])
     return d
 
 
@@ -117,6 +138,11 @@ def design(s: pd.DataFrame, knots: dict) -> np.ndarray:
     place = {c: spline(s[c].to_numpy(float), k) for c, k in LOCATION.items()}
     curves = {p: spline(s[p].to_numpy(float), knots[p]) for p in PARTS}
     return np.hstack([curves[p] if c is None else tensor(curves[p], place[c]) for p, c in PARTS.items()])
+
+
+def square(s: pd.DataFrame) -> np.ndarray:
+    """What the second step is made of: a surface of squared up by bat speed."""
+    return tensor(*(spline(s[c].to_numpy(float), k) for c, k in SQUARE.items()))
 
 
 def context(s: pd.DataFrame, seasons: list[int]) -> np.ndarray:
@@ -157,6 +183,17 @@ def value(contact: np.ndarray, batted: np.ndarray, price: np.ndarray, average) -
 def home_runs(contact: np.ndarray, batted: np.ndarray, price: np.ndarray, average) -> np.ndarray:
     """(swings,): the part of Power in value() that home runs bring."""
     return contact[:, 2] * batted[:, -1] * (price[:, -1] - average)
+
+
+def met(odds: np.ndarray, missed: np.ndarray) -> np.ndarray:
+    """The stages' log-odds once it is known whether the swing missed (1, 0, or nan: not known)."""
+    first = np.where(np.isnan(missed), odds[:, 0], np.where(missed == 1, 50.0, -50.0))
+    return np.column_stack([first, odds[:, 1:]])
+
+
+def credit(path: np.ndarray, touched: np.ndarray, last: np.ndarray) -> np.ndarray:
+    """What each part of step 2 adds, from the values before it, after the miss or contact, and after squared up."""
+    return np.stack([CREDIT["made_contact"] * (touched - path), CREDIT["squared_up"] * (last - touched)], axis=1)
 
 
 def shapley(run, n: int) -> np.ndarray:
@@ -205,7 +242,8 @@ class Model:
         return W @ self.a["league_odds"], index * self.a["effect"][count_of(s)][:, None, :]
 
     def chances(self, s: pd.DataFrame) -> pd.DataFrame:
-        """Both models' probabilities for every swing. The batted-ball ones are for a ball in play."""
+        """Both models' probabilities for every swing, from the bat's path alone. The batted-ball ones are for
+        a ball in play."""
         out = []
         for r in chunks(len(s)):
             league, parts = self.odds(s.iloc[r], context(s.iloc[r], self.meta["seasons"]))
@@ -213,10 +251,16 @@ class Model:
         names = [f"p_{o}" for outcomes in MODELS.values() for o in outcomes]
         return pd.DataFrame(np.concatenate(out), columns=names, index=s.index)
 
+    def squared(self, s: pd.DataFrame, odds: np.ndarray) -> np.ndarray:
+        """The stages after contact, read again with how squared up the ball was (the rest are left alone)."""
+        level, slope, surface = self.a["square"][0], self.a["square"][1], self.a["square"][2:]
+        return np.column_stack([odds[:, 0], level + slope * odds[:, 1:] + square(s) @ surface])
+
     def parts(self, s: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-        """(swings, parts, Contact and Power) in runs per 100 swings, over the league in that context,
+        """(swings, PARTS and MET, Contact and Power) in runs per 100 swings, over the league in that context,
         and (swings,) the home run share of Power."""
-        out, homers = np.empty((len(s), len(PARTS), 2)), np.empty(len(s))
+        out, homers = np.empty((len(s), len(PARTS) + len(MET), 2)), np.empty(len(s))
+        missed, share = (s[c].to_numpy(float) if c in s else np.full(len(s), np.nan) for c in ("missed", "squared_up"))
         for r in chunks(len(s)):
             W = context(s.iloc[r], self.meta["seasons"])
             league, parts = self.odds(s.iloc[r], W)
@@ -225,9 +269,18 @@ class Model:
             def run(on):
                 return value(*chances(league + parts[:, list(on)].sum(axis=1)), price, average)
 
-            out[r] = shapley(run, len(PARTS)) - np.einsum("ij,jkq->ikq", W, self.a["league_runs"], optimize=True)
-            swing, usual = (home_runs(*chances(z), price, average) for z in (league + parts.sum(axis=1), league))
-            homers[r] = swing - usual - W @ self.a["league_homers"]
+            path = league + parts.sum(axis=1)
+            touched, flush = met(path, missed[r]), (missed[r] == 0) & np.isfinite(share[r])
+            sure = s.iloc[r].assign(squared_up=np.where(flush, share[r], 1))
+            last = np.where(flush[:, None], self.squared(sure, touched), touched)
+            steps = [chances(odds) for odds in (path, touched, last)]
+            by_met = credit(*(value(*step, price, average) for step in steps))
+            out[r] = np.concatenate([shapley(run, len(PARTS)), by_met], axis=1)
+            out[r] -= np.einsum("ij,jkq->ikq", W, self.a["league_runs"], optimize=True)
+            out[r][np.isnan(missed[r]), len(PARTS) :] = 0  # nothing known, nothing added
+            usual = home_runs(*chances(league), price, average)
+            hr = [home_runs(*step, price, average) for step in steps]
+            homers[r] = hr[0] + credit(*hr).sum(axis=1) - usual - W @ self.a["league_homers"]
         return out, homers
 
     def level(self, season: int, runs: np.ndarray) -> np.ndarray:
@@ -237,10 +290,11 @@ class Model:
         return runs.mean(axis=0) if new else np.zeros(runs.shape[1:])
 
     def grade(self, s: pd.DataFrame, probs: bool = False) -> pd.DataFrame:
-        """One row per swing with bat tracking (the index is kept): runs per 100 swings in total,
-        by segment and by part, and Swing+, Contact+, Power+ and HR Power+. probs adds both models' chances."""
+        """One row per swing with bat tracking (the index is kept): runs per 100 swings in total, by segment and
+        by part, and the grades of PLUS. missed and squared_up may be missing: such a swing is graded on what is known.
+        probs adds both models' chances from the bat's path."""
         s = s[tracked(s)]
-        out = s[[c for c in dict.fromkeys((*ID, *FIELDS, *CONTEXT)) if c in s]].copy()
+        out = s[[c for c in dict.fromkeys((*ID, *FIELDS, *CONTEXT, "missed", "squared_up")) if c in s]].copy()
         season = s["season"].to_numpy(int)
         by_part, homers = self.parts(s)
         for y in np.unique(season):
@@ -251,8 +305,9 @@ class Model:
             out[f"{seg}_runs"] = by_part[:, :, q].sum(axis=1)
         out["swing_runs"] = out["contact_runs"] + out["power_runs"]
         out["hr_power_runs"] = homers
+        out["path_runs"] = by_part[:, : len(PARTS)].sum(axis=(1, 2))
         for q, seg in enumerate(SEGMENTS):
-            for k, part in enumerate(PARTS):
+            for k, part in enumerate([*PARTS, *MET]):
                 out[f"{seg}_from_{part}"] = by_part[:, k, q]
         out = self.plus(out)
         return out.join(self.chances(s)) if probs else out
@@ -267,7 +322,8 @@ def hitters(graded: pd.DataFrame, by: tuple[str, ...] = tuple(UNIT)) -> pd.DataF
     of them), and one standard error of Swing+: how far another sample of as many swings would move it."""
     g = graded.sort_values(["game_date", "at_bat_index", "pitch_number"], kind="stable").groupby(list(by), sort=True)
     out = g.agg(name=("batter_name", "last"), team=("bat_team", "last"), swings=("game_date", "size"))
-    values = [*PLUS.values(), *(c for c in graded if c.endswith("_runs") or "_from_" in c or c.startswith("p_")), *FIELDS]
+    values = [c for c in graded if c.endswith("_runs") or "_from_" in c or c.startswith("p_")]
+    values = [*PLUS.values(), *values, *FIELDS, *(c for c in ("missed", "squared_up") if c in graded)]
     out[values] = g[values].mean()
     batted = [f"p_{o}" for o in MODELS["batted_ball"] if f"p_{o}" in graded]
     if batted:  # chances for a ball in play: by how likely each swing was to put one there
@@ -300,7 +356,7 @@ def main() -> None:
             table.to_parquet(path, index=False) if path.suffix == ".parquet" else table.to_csv(
                 path, index=False, encoding="utf-8-sig")  # fmt: skip
     print(f"{len(s):,} swings, {len(graded):,} graded, {len(d):,} hitter-seasons by side of the plate")
-    show = ["season", "name", "team", "bats", "swings", "Swing+", "Contact+", "Power+", "HR Power+", "swing_runs"]
+    show = ["season", "name", "team", "bats", "swings", *PLUS.values(), "swing_runs"]
     regulars = d[d["swings"] >= d["swings"].max() / 3]
     print(regulars.nlargest(15, "Swing+")[show].round(1).to_string(index=False))
 
