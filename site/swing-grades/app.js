@@ -19,7 +19,7 @@
     { key: "power", name: "Power+", title: "The value of what a ball in play becomes" },
     { key: "hr_power", name: "HR Power+", title: "The home run part of Power+" },
   ].map((c) => ({ ...c, good: 1 }));
-  const CARD_ONLY = [{ key: "path", name: "Path+" }, { key: "bat_to_ball", name: "Bat-to-Ball+" }]; // grades with no column
+  const CARD_ONLY = [{ key: "bat_to_ball", name: "Bat-to-Ball+" }]; // grades with no column
   const share = (v) => `${(v / 10).toFixed(1)}%`, average = (v) => (v / 1000).toFixed(3).replace(/^0/, "");
   const SWINGS = [
     { key: "whiff", name: "Whiff%", title: "Whiffs per swing", good: -1 },
@@ -348,7 +348,7 @@
   function words(el) {
     const T = TRAITS[el.dataset.trait];
     if (el.dataset.tip === "models") {
-      return `<strong>${esc(hitter.name)}</strong>` + pairs(["Contact+", "Power+", "HR Power+", "Path+", "Bat-to-Ball+", "Swing+"].map((g) => { const k = gradeOf(g); return [g, `${hitter[k]}, ${percentile(k, hitter[k])} Percentile`]; }));
+      return `<strong>${esc(hitter.name)}</strong>` + pairs(["Contact+", "Power+", "HR Power+", "Bat-to-Ball+", "Swing+"].map((g) => { const k = gradeOf(g); return [g, `${hitter[k]}, ${percentile(k, hitter[k])} Percentile`]; }));
     }
     if (el.dataset.tip === "callout") {
       return `<strong>${T.name}</strong>What this part of the swing does to each rate, next to MLB average on the same pitches. BAcon is 1 minus outs per batted ball, and HR/BBE is home runs per batted ball. White is within 0.25% or .0025 of no change.`;
