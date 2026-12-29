@@ -70,7 +70,7 @@ const Charts = (() => {
 
   const TRAITS = [
     {
-      key: "bat_speed", name: "Bat Speed", domain: [58, 82],
+      key: "bat_speed", name: "Bat Speed", domain: [60, 80],
       say: (v) => `${v.toFixed(1)} mph`, short: (v) => v.toFixed(1),
       about: "How fast the sweet spot of the bat is moving at contact.",
     },
