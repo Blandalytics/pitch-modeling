@@ -42,7 +42,7 @@ import pandas as pd
 
 import swing_plus_bat as bat
 from swing_plus import UNIT
-from swing_plus_fit import FOLDS, corr, pairs, three
+from swing_plus_fit import FOLDS, corr, pairs
 
 KNOTS = {"bat_speed": 7, "tilt": 7, "attack_direction": 13, "attack_angle": 7}
 LAM = {"contact": 0.3, "batted_ball": 1.0}  # smoothing, against the average diagonal of the information
@@ -293,7 +293,7 @@ def main() -> None:
     s = s[bat.tracked(s) & s["observed"].notna().to_numpy(bool)]
     seasons = sorted(int(y) for y in s["season"].unique())
     last = seasons[-1]
-    fold_of = lambda batter: (batter.to_numpy() * 7919 % 104729) % FOLDS  # noqa: E731
+    fold_of = lambda batter: (batter.to_numpy() * 7919 % 104729) % FOLDS
     s = s.assign(group=fold_of(s["batter"]) + FOLDS * (s["season"] == last))
     s = s.sort_values(["group", *UNIT], kind="stable").reset_index(drop=True)
     season, group, count = (s["season"].to_numpy(int), s["group"].to_numpy(int), bat.count_of(s))
@@ -374,7 +374,7 @@ def main() -> None:
             known[kind][all_flush, k] = c[0] + c[1] * z[all_flush, k] + np.einsum("ij,ji->i", S, c[2:])
             if first:
                 arrays["square"][:, k - 1] = b
-                miss = lambda v: np.logaddexp(0, np.where(outcome[here] == k, -v, v)).mean()  # noqa: B023, E731
+                miss = lambda v: np.logaddexp(0, np.where(outcome[here] == k, -v, v)).mean()  # noqa: B023
                 print(f"{bat.STAGES[k][1]:8s}log loss from path {miss(z[here, k]):.4f}, and squared up "
                       f"{miss(known[kind][here, k]):.4f}, slope on path {b[1]:.2f}")  # fmt: skip
 
@@ -382,26 +382,26 @@ def main() -> None:
     price = bat.prices()[count]
 
     def priced(kind):
-        """Over context: Contact and Power, the home run share of Power, Contact and Power from the bat's path
-        alone, and what the miss or contact and squaring it up would add in full."""
+        """Over context: SEGMENTS, the home run share of Power, and what the miss or contact and squaring it up
+        would add in full."""
         path, after = bat.chances(odds[kind]), known[kind]
         average = league.at(league.fit((path[1] * price[:, 2:]).sum(axis=1), path[0][:, 2]))
         steps = [path, *(bat.chances(bat.met(z, missed)) for z in (odds[kind], after))]
-        runs, hr = ([f(*step, price, average) for step in steps] for f in (bat.value, bat.home_runs))
-        grade = runs[0] + bat.credit(*runs).sum(axis=1)
+        runs = [bat.value(*step, price, average) for step in steps]
         full = np.column_stack([(b - a).sum(axis=1) for a, b in zip(runs, runs[1:])])
-        V = np.column_stack([grade, hr[0] + bat.credit(*hr).sum(axis=1), runs[0], full])
-        return np.split(league.over(V), [2, 3, 5], axis=1)
+        met = bat.credit(*runs).sum(axis=(1, 2))
+        return np.split(league.over(np.column_stack([runs[0], met, bat.home_runs(*path, price, average), full])),
+                        [len(bat.SEGMENTS), len(bat.SEGMENTS) + 1], axis=1)  # fmt: skip
 
     everyone = np.concatenate([np.hstack(bat.chances(sum_odds(arrays, X[r], league.W[r], count[r])))
                                for r in bat.chunks(n)])  # fmt: skip
     arrays["league_ball"] = league.fit((everyone[:, 3:] * price[:, 2:]).sum(axis=1), everyone[:, 2])
     parts = [*bat.PARTS, *bat.MET]
-    arrays["league_runs"] = np.zeros((league.W.shape[1], len(parts), 2))
+    arrays["league_runs"] = np.zeros((league.W.shape[1], len(parts), len(bat.SEGMENTS)))
     arrays["league_homers"] = np.zeros(league.W.shape[1])
     meta = {"seasons": seasons, "fields": bat.FIELDS, "swings": n,
             "plus": {k: {"mean": 0.0, "sd": 1.0} for k in bat.PLUS}}  # fmt: skip
-    pack = lambda: {k: v if v.dtype.kind == "i" else v.astype(np.float32) for k, v in arrays.items()} | {  # noqa: E731
+    pack = lambda: {k: v if v.dtype.kind == "i" else v.astype(np.float32) for k, v in arrays.items()} | {
         "meta": np.frombuffer(json.dumps(meta).encode(), np.uint8)}
     arrays["league_runs"], arrays["league_homers"] = map(league.fit, bat.Model(pack()).parts(s))
     d = bat.hitters(bat.Model(pack()).grade(s))
@@ -413,7 +413,7 @@ def main() -> None:
     np.savez_compressed(a.out, **pack())
     # what separates the regulars: a part's share of the variance of Swing+
     regular = d[d["swings"] >= 500]
-    adds = {p: regular[f"contact_from_{p}"] + regular[f"power_from_{p}"] for p in parts}
+    adds = {p: regular[[f"{q}_from_{p}" for q in bat.SEGMENTS if f"{q}_from_{p}" in d]].sum(axis=1) for p in parts}
     importance = {p: {"share of Swing+": float(x.cov(regular["swing_runs"]) / regular["swing_runs"].var()),
                       "spread": float(x.std())} for p, x in adds.items()}  # fmt: skip
     print(f"-> {a.out} ({a.out.stat().st_size / 1e3:.0f} KB)", json.dumps(meta["plus"]))
@@ -426,10 +426,10 @@ def main() -> None:
         return np.stack([np.bincount(c, v[rows], m) for v in V.T], 1) / size[:, None]
 
     rep = {"pairs": len(o), "importance": importance}
-    frame = lambda t: pd.DataFrame(t).T.round(3).to_string()  # noqa: E731
-    total = lambda Z: Z.sum(1)  # noqa: E731
-    (each, homers, path, full), RH, year = priced("unseen hitters"), means(R, who, len(H)), o["season"].to_numpy()
-    names = {"grade": means(each, who, len(H)), "bat path alone": means(path, who, len(H))}
+    frame = lambda t: pd.DataFrame(t).T.round(3).to_string()
+    total = lambda Z: Z.sum(1)
+    (each, homers, full), RH, year = priced("unseen hitters"), means(R, who, len(H)), o["season"].to_numpy()
+    names = {"grade": means(each, who, len(H)), "bat path alone": means(each[:, :2], who, len(H))}
     names |= {k: RH[:, c] for k, c in cols.items()}
 
     def next_season(Z, target, rows=slice(None)):
@@ -461,17 +461,29 @@ def main() -> None:
         f"into {y + 1}": next_season(Z, target, year == y) for y in seasons[:-1]} for k, Z in names.items()}
         for target in ("runs over context", "observed runs")}  # fmt: skip
     rep["itself_next_season"] = {k: {"swing": corr(total(Z)[this], total(Z)[after], both)} | (
-        {} if Z.shape[1] == 1 else {seg: corr(Z[this, q], Z[after, q], both) for q, seg in enumerate(bat.SEGMENTS)})
+        {} if Z.shape[1] == 1 else {seg: corr(Z[this, q], Z[after, q], both)
+                                    for q, seg in zip(range(Z.shape[1]), bat.SEGMENTS)})
         for k, Z in names.items()}  # fmt: skip
     rep["segments_next_season"] = {k: {seg: corr(Z[this, q], RH[after, q], both) for q, seg in enumerate(
-        bat.SEGMENTS)} for k, Z in list(names.items())[:4]}  # fmt: skip
+        bat.SEGMENTS[:2])} for k, Z in list(names.items())[:4]}  # fmt: skip
     for target, t in rep["next_season"].items():
         print(f"\nNext season's {target}, per swing\n" + frame(t))
     print("\nNext season's Contact and Power over context\n" + frame(rep["segments_next_season"]))
     print("\nWith itself next season\n" + frame(rep["itself_next_season"]))
 
+    # Bat-to-Ball against what the bat's path left of the runs over context, and against the plain rates
+    beyond = total(RH[:, :2]) - total(names["bat path alone"])
+    plain = np.column_stack([missed, np.where(flush, s["squared_up"], 0.0), flush]).astype(float)
+    rate = means(plain, who, len(H))
+    rep["bat_to_ball"] = {k: {"runs beyond the path next season": corr(x[this], beyond[after], both),
+                              "runs next season": corr(x[this], total(RH[:, :2])[after], both),
+                              "itself next season": corr(x[this], x[after], both)} for k, x in {
+        "Bat-to-Ball": names["grade"][:, 2], "runs beyond the path": beyond, "contact rate": -rate[:, 0],
+        "squared up": rate[:, 1] / np.maximum(rate[:, 2], 1e-9)}.items()}  # fmt: skip
+    print("\nBat-to-Ball, and what the bat's path left of runs over context\n" + frame(rep["bat_to_ball"]))
+
     # how much of the miss or contact, and of squaring it up, is there again next season beside the bat's path
-    kept = np.column_stack([means(path, who, len(H)).sum(axis=1), means(full, who, len(H))])[this]
+    kept = np.column_stack([total(names["bat path alone"]), means(full, who, len(H))])[this]
     kept, y = kept - np.average(kept, axis=0, weights=both), total(RH[:, :2])[after]
     share = np.linalg.solve((kept.T * both) @ kept, (kept.T * both) @ (y - np.average(y, weights=both)))
     rep["credit"] = {k: {"carries over": float(b / share[0]), "given": c}
@@ -488,11 +500,12 @@ def main() -> None:
 
     # one swing at a time
     seg = {"contact": (each[:, 0], runs[:, 0]), "power": (each[:, 1], runs[:, 1]),
-           "swing": (total(each), total(runs)), "bat path alone": (total(path), total(runs))}  # fmt: skip
+           "bat to ball": (each[:, 2], total(runs)), "swing": (total(each), total(runs)),
+           "bat path alone": (total(each[:, :2]), total(runs))}  # fmt: skip
     rep["swing"] = {"correlation with its own result": {k: corr(*x, np.ones(n)) for k, x in seg.items()},
                     "runs per run of grade": {k: slope(*x) for k, x in seg.items()}}  # fmt: skip
     print("\nOne swing at a time\n" + frame(rep["swing"]))
-    inside = lambda x: x - np.bincount(who, x)[who] / np.bincount(who)[who]  # noqa: E731
+    inside = lambda x: x - np.bincount(who, x)[who] / np.bincount(who)[who]
     rep["tenths"] = {"all swings": tenths(total(each), s, total(runs)),
                      "within a hitter": tenths(inside(total(each)), s, inside(total(runs)))}  # fmt: skip
     for k, t in rep["tenths"].items():
@@ -505,14 +518,15 @@ def main() -> None:
     g = s[UNIT].assign(half=half).groupby([*UNIT, "half"], sort=True)
     code, U = g.ngroup().to_numpy(), g.size().rename("n").reset_index()
     size, m = U["n"].to_numpy(float), len(U)
-    V = np.column_stack([R, each, homers, path])
-    halves = cols | {"grade": slice(6, 8), "home run share of Power": slice(8, 9), "bat path alone": slice(9, 11)}
+    V = np.column_stack([R, each, homers])
+    halves = cols | {"grade": slice(6, 9), "bat path alone": slice(6, 8), "contact": slice(6, 7), "power": slice(7, 8),
+                     "bat to ball": slice(8, 9), "home run share of Power": slice(9, 10)}  # fmt: skip
     F, (i, j, w) = means(V, code, m), pairs(U, 0)
     truth = total(F[:, :2])
     rep["other_half"] = {k: corr(total(F[:, c])[i], truth[j], w) for k, c in halves.items()}
-    rep["half_against_half"] = three(F[:, 6:8], F[:, 6:8], i, j, w)
+    rep["half_against_half"] = {k: corr(total(F[:, c])[i], total(F[:, c])[j], w) for k, c in halves.items()}
     print("\nRuns over context in the other half", {k: round(x, 3) for k, x in rep["other_half"].items()})
-    print("The grade against itself", {k: round(x, 3) for k, x in rep["half_against_half"].items()})
+    print("Each against itself", {k: round(x, 3) for k, x in rep["half_against_half"].items()})
 
     # plain averages of k random swings of a half, over several draws
     draws = []
@@ -530,8 +544,8 @@ def main() -> None:
         rep["by_swings"], index=SIZES).T.round(3).to_string())  # fmt: skip
 
     # the last season held out
-    each, _, path, _ = priced("unseen season")
-    held = {"grade": means(each, who, len(H)), "bat path alone": means(path, who, len(H))}
+    each = priced("unseen season")[0]
+    held = {"grade": means(each, who, len(H)), "bat path alone": means(each[:, :2], who, len(H))}
     held |= dict(list(names.items())[2:])
     rep["held_out"] = {t: {k: next_season(Z, t, year + 1 == last) for k, Z in held.items()} for t in rep["next_season"]}
     print(f"\nFitted without {last}, predicting it\n" + frame(rep["held_out"]))

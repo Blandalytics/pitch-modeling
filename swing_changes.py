@@ -49,7 +49,8 @@ PATH = ["bat_speed", "tilt", "direction", "angle"]  # in the order of swing_plus
 STATS = [*PATH, "depth"]
 RAW = {"bat_speed": "bat_speed", "tilt": "tilt", "direction": "attack_direction", "angle": "attack_angle",
        "depth": "intercept_y"}  # fmt: skip
-GRADES = {"swing_runs": "Swing+", "contact_runs": "Contact+", "power_runs": "Power+", "path_runs": "Path+"}
+GRADES = {"swing_runs": "Swing+", "contact_runs": "Contact+", "power_runs": "Power+",
+          "bat_to_ball_runs": "Bat-to-Ball+", "path_runs": "Path+"}  # fmt: skip
 WHO = ["batter", "stand", "season"]
 SPEEDS = np.linspace(74, 100, 5)  # knots of the velocity curves, mph
 MIN_SWINGS = 300  # by a hitter in a season

@@ -303,12 +303,14 @@ plain average of its swings. A switch hitter's two sides are two hitters here, i
 `Model.load().grade(swings)` grades any number of swings and `hitters(graded, by=...)` averages them over any
 grouping, such as a game or a month.
 
-It takes two steps:
+It takes two steps, and gives three grades that add up to Swing+ in runs:
 
-1. **The bat's path**: bat speed, swing path tilt, attack direction and attack angle, as Savant gives them.
-   `Path+` is the grade of this step alone.
+1. **The bat's path**: bat speed, swing path tilt, attack direction and attack angle, as Savant gives them. This
+   makes **Contact+** (whiffs, fouls and balls put in play) and **Power+** (what a ball in play is worth).
+   `Path+` is the two together.
 2. **What the bat did to the ball**: a miss, or contact and how squared up it was, which is its exit velocity
-   over the most that bat speed and pitch speed allow.
+   over the most that bat speed and pitch speed allow. What this changes from step 1 is **Bat-to-Ball+**: a hitter
+   who meets the ball more often and more squarely than their bat path and pitches suggest is above 100.
 
 ### Step 1: The Bat's Path
 
@@ -363,36 +365,43 @@ that the miss or contact changed, and 40% of those that squaring it up did (`CRE
 shares that carry over to a hitter's next season beside the path: 70% and 37%, or 58% and 36% on the pairs before
 2026. By correlation with next season's runs over context, for hitters the fit did not see:
 
-| share credited, miss or contact and squared up | next season's runs | Contact runs | Power runs | with itself | one swing's own runs |
-|---|---|---|---|---|---|
-| none (`Path+`) | .42 | .61 | .58 | .85 | .15 |
-| **60% and 40%** | **.52** | **.74** | **.60** | **.76** | **.42** |
-| 100% and 50% | .51 | .74 | .60 | .72 | .42 |
-| 100% and 100% | .48 | .74 | .55 | .67 | .45 |
+| share credited, miss or contact and squared up | next season's runs | with itself | one swing's own runs |
+|---|---|---|---|
+| none (`Path+`) | .42 | .85 | .15 |
+| **60% and 40%** | **.52** | **.76** | **.42** |
+| 100% and 50% | .51 | .72 | .42 |
+| 100% and 100% | .48 | .67 | .45 |
 
 With the full credit, runs are within 1 per 100 swings of what swings returned, on average over squared up by bat speed.
 
 A miss on a good swing can still grade above 100 (17% of misses do), and contact on a poor one below it.
+
+Bat-to-Ball+ is over what the bat's path already said, so nothing is counted twice. A hitter whose flat, slow swing
+seldom misses gets that in Contact+. Luis Arraez in 2026 is 140 there and 124 in Bat-to-Ball+, and Steven Kwan 143 and
+109.
 
 ### Runs and the Scale
 
 **The runs** come in only here. Each outcome is priced at the count's run values, the table Stuff+ uses:
 
 ```
-contact_runs = whiffs and fouls at their price, a ball in play at that context's average one
-power_runs   = chance of a ball in play * (what the batted-ball model says it is worth - that average)
-swing_runs   = contact_runs + power_runs           per 100 swings, over the league's average in the context
+contact_runs     = step 1: whiffs and fouls at their price, a ball in play at that context's average one
+power_runs       = step 1: chance of a ball in play * (what the batted-ball model says it is worth - that average)
+bat_to_ball_runs = step 2: 60% of what the miss or contact changed, and 40% of what squaring it up did
+swing_runs       = contact_runs + power_runs + bat_to_ball_runs
+                                              per 100 swings, over the league's average in the context
 ```
 
 **HR Power+** is the home run part of Power. The chances of a ball in play add to one, so Power is a sum over
 what it could become, and `hr_power_runs` is one term of it: the chance of a ball in play that is a home run,
 times what a home run is worth over that context's average ball in play, less the league's.
 
-Every run of a grade belongs to one part (`contact_from_bat_speed` and so on). The four of the bat's path are
-averaged over the orders in which they could be put in, and the two of step 2 are added after. 100 is the season's
-average swing and 15 points is one standard deviation between hitter-seasons, as for Stuff+, so single swings
-range much wider: the middle 80% run from 0 to 226. The average grade is within 0.08 runs of zero in every count
-and every part of the zone.
+Every run of a grade belongs to one part (`contact_from_bat_speed` and so on). The four of the bat's path are averaged
+over the orders in which they could be put in, and the two of step 2 (`bat_to_ball_from_made_contact` and
+`bat_to_ball_from_squared_up`) are added after. 100 is the season's average swing and 15 points is one standard
+deviation between hitter-seasons, as for Stuff+, so single swings range much wider: the middle 80% run from 0 to 226,
+and from -44 to 292 in Bat-to-Ball+. The average grade is within 0.08 runs of zero in every count and every part of
+the zone.
 
 | part | share of regulars' Swing+ | what it does to the outcomes | spread between swings | between regulars |
 |---|---|---|---|---|
@@ -400,8 +409,8 @@ and every part of the zone.
 | `tilt` | 5% | steep swings miss and foul more and do more damage. Best on low pitches, a little worse at the top | 1.16 | 0.29 |
 | `attack_direction` | 1% | 10 to 15° to the pull side (negative) pays best over the middle and in, and home runs peak just past it. The other way is singles, and best on outside pitches. Far off either side is a whiff | 2.62 | 0.23 |
 | `attack_angle` | 0% | more climb is more home runs, until fouls take over past about 20°, or whiffs on low pitches | 1.83 | 0.19 |
-| `made_contact` | 8% | a miss costs a strike and any chance of a ball in play. Nearly all Contact | 3.47 | 0.29 |
-| `squared_up` | 12% | a flush ball is fouled off less and does more damage. Nearly all Power | 4.35 | 0.30 |
+| `made_contact` | 8% | a miss costs a strike and any chance of a ball in play | 3.47 | 0.29 |
+| `squared_up` | 12% | a flush ball is fouled off less and does more damage | 4.35 | 0.30 |
 
 (Share: the part's covariance with Swing+ over the variance of Swing+, so the six add to 100%. Regulars have
 500+ swings, and the parts are in this order everywhere. Spread: the standard deviation of what the part adds,
@@ -435,10 +444,22 @@ Runs repeat so little that a perfect grade would top out near .60.
 
 | correlation of this season's | next season's Contact runs | next season's Power runs | Contact with itself | Power with itself |
 |---|---|---|---|---|
-| Contact+ and Power+ | .74 | .60 | .81 | .87 |
-| the same, bat path alone | .61 | .58 | .84 | .90 |
+| Contact+ and Power+ | .61 | .58 | .84 | .90 |
 | Contact and Power runs over context | .74 | .43 | .74 | .43 |
 | Process runs | .74 | .49 | .75 | .59 |
+
+Bat-to-Ball+ against what the path left: a hitter's runs over context less their Path+ runs. It says more about next
+season's than they do themselves:
+
+| correlation of this season's | next season's runs beyond the path | next season's runs over context | with itself |
+|---|---|---|---|
+| Bat-to-Ball+ | .36 | .25 | .65 |
+| runs beyond the path | .24 | .20 | .24 |
+| share of swings that make contact | .21 | .03 | .80 |
+| average squared up | .13 | -.13 | .74 |
+
+Among regulars it goes with Contact+ at .24 and Power+ at -.24, so it is mostly news. (Folding the miss or contact into
+Contact+ and squaring it up into Power+ would take them to .74 and .60 above, for the same Swing+.)
 
 Step 1 against the version before it, one model fitted straight to observed runs over context, on the same split
 of hitters and with 95% intervals from resampling them. (Measured before switch hitters were split by side, and
@@ -458,12 +479,12 @@ HR Power+ against home runs per swing over context:
 
 | correlation of this season's | home runs next season | with itself |
 |---|---|---|
-| HR Power+ | .62 | .82 |
-| Power+ | .55 | .87 |
+| HR Power+ | .59 | .85 |
+| Power+ | .51 | .90 |
 | home runs per swing over context | .51 | .51 |
 | average bat speed | .50 | .91 |
 
-Its average agrees with itself at r = .5 after about 27 swings. Among regulars it follows Power+ at .88. They
+Its average agrees with itself at r = .5 after about 15 swings. Among regulars it follows Power+ at .86. They
 part where the rest of Power does: singles and doubles the other way raise only Power+.
 
 **What the grade means for one swing.** Tenths of all swings by grade, for hitters the fit did not see:
@@ -487,8 +508,12 @@ was hit. That is the hitter's share, not what the swing returned.
 | average bat speed | .26 | .27 | .28 | .29 | .30 |
 | Swing+, against itself in the other half | .29 | .45 | .60 | .71 | .82 |
 | bat path alone, against itself in the other half | .49 | .65 | .79 | .88 | .93 |
+| Contact+, against itself | .47 | .63 | .77 | .86 | .92 |
+| Power+, against itself | .80 | .89 | .94 | .97 | .98 |
+| Bat-to-Ball+, against itself | .17 | .27 | .40 | .52 | .64 |
 
-Swing+ agrees with itself at r = .5 after about 60 swings, and the path alone after about 27.
+Swing+ agrees with itself at r = .5 after about 60 swings and the path alone after about 27. By component that is
+about 6 swings for Power+, 29 for Contact+ and 180 for Bat-to-Ball+.
 
 **How it is fitted.** Each stage of step 1 is fitted to its outcomes, one swing at a time, with smoothing. A
 fifth of the loss is the average index of a hitter's season against their rate over context in the
@@ -520,7 +545,7 @@ no loss for other seasons. Other versions of step 1, by correlation with next se
   above other fouls.
 * Whiffs and squaring up depend on the pitch, and its movement and type are not controlled for. A hitter who
   sees harder pitches to hit may grade a little low.
-* Among regulars it follows Power+ (.79) and not Contact+ (-.03), and Path+ at .85.
+* Among regulars Swing+ follows Power+ (.71) and Bat-to-Ball+ (.37) and not Contact+ (-.20), and Path+ at .85.
 * It knows nothing about triples, which are the hitter's legs.
 * A switch hitter's smaller side is less certain. In 95 seasons with 150 or more swings from both sides, the two
   grades correlate at .53 and sit about 11 points apart, and sampling alone would put them 5 to 6 apart.
@@ -529,8 +554,8 @@ no loss for other seasons. Other versions of step 1, by correlation with next se
 * Who swings at what still shows a little. Hitters who swing at higher pitches grade lower (-.19) and
   those who chase more grade higher (.27). A swing at a bad pitch is only compared with others at it.
 * A curve holds the other three fields still, so its ends describe swings that almost never happen.
-* Another sample of swings moves a regular about 3.8 points. That is how steady the grade is, not how
-  close it is to the hitter's true value.
+* Another sample of swings moves a regular about 3.8 points (1.3 in Power+, 2.7 in Contact+, 5.6 in Bat-to-Ball+).
+  That is how steady the grade is, not how close it is to the hitter's true value.
 * 15 points is 0.95 runs per 100 swings here, 0.84 in `Path+` and 1.04 in the grade at the top of this page.
 * `miss_distance` is filled in only on whiffs, so having it gives the result away.
 
@@ -597,10 +622,10 @@ The last column is the median wait after a full step when checking after every g
 * Sides with 150 to 299 swings hold up too: 97% of changes within a season and all of those between seasons
   moved the same way in the other half of the games.
 
-**Swing+ does not decide any of it.** Every row has Swing+, Contact+, Power+ and Path+ (from
+**Swing+ does not decide any of it.** Every row has Swing+, Contact+, Power+, Bat-to-Ball+ and Path+ (from
 `swing_plus_bat.py`) before and after, with a 95% margin, to say whether the change helped. Swing+ takes about 470
 swings on each side to see 15 points, so nine in ten changes within a season are too close to call. Path+ takes about
-215, and is clear for one in five.
+215, and is clear for one in five. Bat-to-Ball+ takes about 1,000, which is most of a season.
 
 Limits:
 

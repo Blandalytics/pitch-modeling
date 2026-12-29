@@ -41,19 +41,24 @@ the hitter's next season.
 The seven outcomes are then priced at the count's run values (constants/run_values_by_count.csv, the
 table Stuff+ uses), per 100 swings and over the league's average swing in the same context:
 
-    contact_runs = whiffs and fouls at their price, a ball in play at that context's average one
-    power_runs   = chance of a ball in play * (what the batted-ball model says it is worth - that average)
-    swing_runs   = contact_runs + power_runs
+    contact_runs     = from the path: whiffs and fouls at their price, a ball in play at that context's average one
+    power_runs       = from the path: chance of a ball in play * (what the batted-ball model says it is worth - that
+                       average)
+    bat_to_ball_runs = the credit for step 2: what the miss or contact, and squaring it up, changed
+    swing_runs       = contact_runs + power_runs + bat_to_ball_runs
+
+So Contact+ and Power+ grade how the bat moved, and Bat-to-Ball+ what the hitter did with that swing: whether they
+met the ball and how squarely, against what the same bat path usually does on that pitch.
 
 HR Power+ is the home run share of Power. A ball in play's chances add to one, so Power is a sum over
 what it could become, and this is the last term of it:
 
     hr_power_runs = chance of a ball in play * chance it is a home run * (a home run - that average)
 
-Every run of a swing's grade belongs to one part ({contact,power}_from_<part>). The four of the bat's path
-are averaged over the orders in which they could be put in (Shapley values). made_contact is the credit for
-whether the bat met the ball, and squared_up for how squarely.
-Path+ is the grade of step 1 alone.
+Every run of a swing's grade belongs to one part. The four of the bat's path ({contact,power}_from_<part>)
+are averaged over the orders in which they could be put in (Shapley values). bat_to_ball_from_made_contact is
+the credit for whether the bat met the ball, and bat_to_ball_from_squared_up for how squarely.
+Path+ is the grade of step 1 alone, Contact and Power together.
 
 A hitter's grade is the average of their swings. A switch hitter has two swings, so each side of the
 plate is graded as a hitter of its own, here and in the fit. The plus scale is Stuff+'s:
@@ -99,11 +104,12 @@ LOCATION = {"x_b": np.linspace(-1.2, 1.2, 5), "z_n": np.linspace(-0.3, 1.1, 5)} 
 FINE = {"x_b": np.linspace(-1.6, 1.6, 7), "z_n": np.linspace(-0.6, 1.4, 7)}  # and in the context,
 COARSE = {"x_b": np.linspace(-1.4, 1.4, 3), "z_n": np.linspace(-0.4, 1.2, 3)}  # by hands and by count
 ROWS = 50_000  # swings handled at once
-SEGMENTS = ("contact", "power")
+SEGMENTS = ("contact", "power", "bat_to_ball")  # the first two are from PARTS, the last from MET
 SWINGS = ["S", "W", "F", "T", "X"]  # call codes: whiffs, fouls, foul tips, balls in play
 ID = ["season", "game_date", "game_pk", "at_bat_index", "pitch_number", "batter", "batter_name",
       "bat_team", "stand"]  # fmt: skip
-PLUS = {"swing": "Swing+", "contact": "Contact+", "power": "Power+", "hr_power": "HR Power+", "path": "Path+"}
+PLUS = {"swing": "Swing+", "contact": "Contact+", "power": "Power+", "bat_to_ball": "Bat-to-Ball+",
+        "hr_power": "HR Power+", "path": "Path+"}  # fmt: skip
 
 
 def swings(raw: pd.DataFrame) -> pd.DataFrame:
@@ -151,7 +157,7 @@ def context(s: pd.DataFrame, seasons: list[int]) -> np.ndarray:
     fine, coarse = (tensor(*(spline(s[c].to_numpy(float), k) for c, k in knots.items())) for knots in (FINE, COARSE))
     hands = 2 * s["stand"].eq("L").to_numpy(int) + s["platoon"].to_numpy(int)
     year = np.searchsorted(seasons, s["season"].to_numpy(int).clip(seasons[0], seasons[-1]))
-    one = lambda k, n: np.eye(n, dtype=np.float32)[k]  # noqa: E731
+    one = lambda k, n: np.eye(n, dtype=np.float32)[k]
     return np.hstack([tensor(one(hands, 4), fine), tensor(one(count_of(s), 12), coarse), one(year, len(seasons))])
 
 
@@ -257,9 +263,9 @@ class Model:
         return np.column_stack([odds[:, 0], level + slope * odds[:, 1:] + square(s) @ surface])
 
     def parts(self, s: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-        """(swings, PARTS and MET, Contact and Power) in runs per 100 swings, over the league in that context,
-        and (swings,) the home run share of Power."""
-        out, homers = np.empty((len(s), len(PARTS) + len(MET), 2)), np.empty(len(s))
+        """(swings, PARTS and MET, SEGMENTS) in runs per 100 swings, over the league in that context, and
+        (swings,) the home run share of Power. PARTS make Contact and Power, and MET makes Bat-to-Ball."""
+        out, homers = np.zeros((len(s), len(PARTS) + len(MET), len(SEGMENTS))), np.empty(len(s))
         missed, share = (s[c].to_numpy(float) if c in s else np.full(len(s), np.nan) for c in ("missed", "squared_up"))
         for r in chunks(len(s)):
             W = context(s.iloc[r], self.meta["seasons"])
@@ -274,13 +280,12 @@ class Model:
             sure = s.iloc[r].assign(squared_up=np.where(flush, share[r], 1))
             last = np.where(flush[:, None], self.squared(sure, touched), touched)
             steps = [chances(odds) for odds in (path, touched, last)]
-            by_met = credit(*(value(*step, price, average) for step in steps))
-            out[r] = np.concatenate([shapley(run, len(PARTS)), by_met], axis=1)
+            out[r, : len(PARTS), :2] = shapley(run, len(PARTS))
+            out[r, len(PARTS) :, 2] = credit(*(value(*step, price, average) for step in steps)).sum(axis=2)
             out[r] -= np.einsum("ij,jkq->ikq", W, self.a["league_runs"], optimize=True)
             out[r][np.isnan(missed[r]), len(PARTS) :] = 0  # nothing known, nothing added
-            usual = home_runs(*chances(league), price, average)
-            hr = [home_runs(*step, price, average) for step in steps]
-            homers[r] = hr[0] + credit(*hr).sum(axis=1) - usual - W @ self.a["league_homers"]
+            hr, usual = (home_runs(*step, price, average) for step in (steps[0], chances(league)))
+            homers[r] = hr - usual - W @ self.a["league_homers"]
         return out, homers
 
     def level(self, season: int, runs: np.ndarray) -> np.ndarray:
@@ -303,12 +308,13 @@ class Model:
             homers[r] -= self.level(y, homers[r])
         for q, seg in enumerate(SEGMENTS):
             out[f"{seg}_runs"] = by_part[:, :, q].sum(axis=1)
-        out["swing_runs"] = out["contact_runs"] + out["power_runs"]
+        out["path_runs"] = out["contact_runs"] + out["power_runs"]
+        out["swing_runs"] = out["path_runs"] + out["bat_to_ball_runs"]
         out["hr_power_runs"] = homers
-        out["path_runs"] = by_part[:, : len(PARTS)].sum(axis=(1, 2))
         for q, seg in enumerate(SEGMENTS):
             for k, part in enumerate([*PARTS, *MET]):
-                out[f"{seg}_from_{part}"] = by_part[:, k, q]
+                if (part in MET) == (seg == "bat_to_ball"):
+                    out[f"{seg}_from_{part}"] = by_part[:, k, q]
         out = self.plus(out)
         return out.join(self.chances(s)) if probs else out
 

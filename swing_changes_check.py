@@ -113,7 +113,7 @@ def main() -> None:
                            "share of its size": share(found[m], there[m]), "main stat still over half a step": float((main_one[m] > 0.5).mean())}  # fmt: skip
 
     for title in ("Swing+", "Path+"):
-        helped = lambda d: (d[f"{title} after"] - d[f"{title} before"]) / d[f"{title} margin"]  # noqa: B023, E731
+        helped = lambda d: (d[f"{title} after"] - d[f"{title} before"]) / d[f"{title} margin"]  # noqa: B023
         out[f"{title} clearly"] = {k: {"up": float((helped(d) > 1).mean()), "down": float((helped(d) < -1).mean())}
                                    for k, d in R[R["change"] != "none"].groupby("kind")}  # fmt: skip
     w = R[(R["kind"] == "within") & (R["change"] != "none")]
