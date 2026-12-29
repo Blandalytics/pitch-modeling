@@ -12,6 +12,9 @@ double/debiased machine learning (DML) pitch models trained on 2023–26 Statcas
 Everything runs from `score_pitches.py` (numpy, pandas, lightgbm), with the pitch groups from
 `pitch_groups.py` and the Level 1 pitch classifier `pitch_l1.py`.
 
+How much a pitcher gains from the order and mix of his pitches is measured in
+[`sequencing/`](sequencing/README.md), against the Pitching value.
+
 ## Install
 
 ```bash
