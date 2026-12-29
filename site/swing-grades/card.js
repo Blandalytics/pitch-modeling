@@ -5,15 +5,19 @@
 const Card = (() => {
   const { W: FW, TRAITS, FIGURES } = Charts;
   const LEFT = 15, BOX = 735, TALL = 687; // the page's margin, and a part's box
-  const LAYOUTS = { // name: its line, its largest size, and that size times its letters. key: its line, its size, the length of a sample, and where each starts
-    wide: { W: 1500, H: 2000, name: [130, 150, 1230], bio: 188, key: [254, 30, 44, [322, 554, 868, 1050]], logo: [1035, 67, 435], models: [300, 526], rows: [567, 1295], across: 2 },
-    tall: { W: 750, H: 3514, name: [118, 120, 1110], bio: 190, key: [268, 27, 32, [41, 211, 456, 592]], logo: [445, 152, 290], models: [314, 540], rows: [586, 1323, 2060, 2797], across: 1 },
+  const LAYOUTS = { // name: its line, its largest size, and that size times its letters. key: its line, its size, the length of a sample, and where each starts.
+    // grade: a grade's name's size and line under the box's top, and its number's. columns: the first grade's middle, how far to the next, and half a sign's width
+    wide: { W: 1500, H: 2000, name: [130, 150, 1230], bio: 188, key: [254, 30, 44, [322, 554, 868, 1050]], logo: [1035, 67, 435], models: [300, 526], grade: [32, 73, 100, 176], columns: [162, 294, 18], rows: [567, 1295], across: 2 },
+    tall: { W: 750, H: 3478, name: [118, 120, 1110], bio: 190, key: [268, 27, 32, [41, 211, 456, 592]], logo: [445, 152, 290], models: [314, 504], grade: [27, 71, 60, 138], columns: [87, 145, 12], rows: [550, 1287, 2024, 2761], across: 1 },
   };
-  LAYOUTS.one = { ...LAYOUTS.tall, H: 1303, rows: [586] }; // the tall one down to its first box, for an image of a single part
+  LAYOUTS.one = { ...LAYOUTS.tall, H: 1267, rows: [550] }; // the tall one down to its first box, for an image of a single part
   const SCALE = (BOX - 51) / FW; // a figure's size in its box
 
   const KEYS = { "MLB Avg": 3.98, "90% of Hitters": 6.74, "Better": 2.923, "Worse": 2.997 }; // the key's words' widths, over their size: held to these, as titles are
-  const GRADES = ["Contact+", "Power+", "Swing+"]; // the last sums up the other two, as PLV does on the pitcher cards
+  const NAMES = { "Contact+": 4.41, "Power+": 3.456, "Path+": 2.684, "Bat-to-Ball+": 5.94, "Swing+": 3.39 }; // the grades, and their names' widths likewise
+  const GRADES = Object.keys(NAMES);
+  const PLUS = (r) => `M${-r} 0H${r}M0 ${-r}V${r}`, ARROW = (r) => `M${-r} 0H${r}M${r * 0.3} ${-r * 0.7}L${r} 0L${r * 0.3} ${r * 0.7}`;
+  const SIGNS = [PLUS, ARROW, PLUS, ARROW]; // between them: Contact and Power make Path, and Path and Bat-to-Ball make Swing
   const STEPS = ["f", "d", "c", "b", "a", "top"]; // low to high, named for the pitcher cards' letters whose colors these take; top is A+
   const RATES = [ // good: which way helps the hitter
     { name: "Whiff%", good: -1, say: (v) => `${(Math.abs(v) / 10).toFixed(1)}%` },
@@ -57,11 +61,12 @@ const Card = (() => {
 
   // grades: each of GRADES' value and which of STEPS it is on
   function models(L, grades) {
-    const [y1, y2] = L.models, right = L.W - LEFT, wide = (right - LEFT) / 3;
+    const [y1, y2] = L.models, [size, y, big, yBig] = L.grade, [first, next, r] = L.columns, right = L.W - LEFT;
     return `<g class="tip" data-tip="models" role="img" tabindex="0" aria-label="Swing Models: ${grades.map((g, i) => `${GRADES[i]} ${g.value}`).join(", ")}.">`
       + `<rect class="hit" x="${LEFT}" y="${y1}" width="${right - LEFT}" height="${y2 - y1}"/>`
-      + grades.map((g, i) => text("label", LEFT + wide * (i + 0.5), y1 + 73, GRADES[i]) + text(`grade grade-${STEPS[g.step]}`, LEFT + wide * (i + 0.5), y1 + 176, g.value)
-        + (i ? `<path class="split" d="M${LEFT + wide * i} ${y1 + 40}V${y2 - 40}"/>` : "")).join("") + "</g>"
+      + grades.map((g, i) => text("model", first + next * i, y1 + y, GRADES[i], ` font-size="${size}" textLength="${(NAMES[GRADES[i]] * size).toFixed(1)}"`)
+        + text(`grade grade-${STEPS[g.step]}`, first + next * i, y1 + yBig, g.value, ` font-size="${big}"`)
+        + (i ? `<path class="sign" transform="translate(${first + next * (i - 0.5)} ${y1 + yBig - big * 0.35})" stroke-width="${r / 3}" d="${SIGNS[i - 1](r)}"/>` : "")).join("") + "</g>"
       + box(right, [y1, y2], [[L.W / 2, "Swing Models"]]);
   }
 
@@ -95,14 +100,13 @@ const Card = (() => {
 .swing-card .name { fill: url(#ink); }
 .swing-card .ink0 { stop-color: var(--cyan); } .swing-card .ink1 { stop-color: #37a2b7; }
 .swing-card .bio { font-size: 34px; }
-.swing-card .bio, .swing-card .label, .swing-card .value, .swing-card .key { font-variation-settings: "opsz" 32; }
-.swing-card .bio, .swing-card .key, .swing-card .label, .swing-card .axis { fill: var(--line); }
-.swing-card .frame, .swing-card .split { fill: none; stroke: var(--cyan); stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.67; }
-.swing-card .split { stroke-width: 2.8; }
-.swing-card .title, .swing-card .label, .swing-card .grade, .swing-card .value { text-anchor: middle; }
+.swing-card .bio, .swing-card .label, .swing-card .model, .swing-card .value, .swing-card .key { font-variation-settings: "opsz" 32; }
+.swing-card .bio, .swing-card .key, .swing-card .label, .swing-card .model, .swing-card .axis { fill: var(--line); }
+.swing-card .frame, .swing-card .sign { fill: none; stroke: var(--cyan); stroke-linecap: round; stroke-linejoin: round; opacity: 0.67; }
+.swing-card .frame { stroke-width: 4.2; }
+.swing-card .title, .swing-card .label, .swing-card .model, .swing-card .grade, .swing-card .value { text-anchor: middle; }
 .swing-card .title, .swing-card .effect { font-size: 42px; }
 .swing-card .label { font-size: 32px; }
-.swing-card .grade { font-size: 100px; }
 .swing-card .value { font-size: 32px; } /* in a figure's units, as .note and .axis are */
 .swing-card .note, .swing-card .axis { font-size: 16px; font-variation-settings: "opsz" 16; }
 .swing-card .better, .swing-card .better text { fill: var(--hot); }
@@ -155,7 +159,7 @@ const Card = (() => {
     return kept;
   }
   // A PNG of the wide card, whichever one the page shows: 3000 by 4000. With `only`, the header, the grades and that one
-  // of FIGURES: 2250 by 3909.
+  // of FIGURES: 2250 by 3801.
   async function png(card, only = null) {
     const layout = only === null ? "wide" : "one", k = only === null ? 2 : 3;
     const [more, logo] = await assets(card.logo), { W, H } = LAYOUTS[layout];
