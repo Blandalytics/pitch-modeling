@@ -5,7 +5,7 @@ predicted outcomes, and what each part of the swing does to those outcomes.
 
 Each argument is one season of Statcast Search exports, a file or a folder of them. OUT_DIR gets an index.json,
 which lists the seasons, and a <season>.json for each, which is all the page loads to show that season. The models
-are bat path Swing+'s (swing_plus_bat.py, on the Swing Grade branch until it is merged).
+are Swing+'s (swing_plus_bat.py).
 
 A season's hitters are columns, in Swing+ order, a hitter's place in each being the same. Numbers are whole ones,
 in the last digit the page shows: tenths of a mph, degree or percent, and thousandths of BAcon.
