@@ -530,6 +530,16 @@ no loss for other seasons. Other versions of step 1, by correlation with next se
 
 (The trees and the effects by count were compared at a twentieth.)
 
+Bat-to-ball is not in step 1's context, where location and count are. Those are set before the swing, and a miss or a
+squared-up ball comes out of it. With step 2 as it is, and next season's runs over context at .520 for Swing+:
+
+* This swing's squared up in the context of the five stages after contact (a miss is the whiff stage's own outcome): .508
+  (95% interval of the difference -.028 to +.003). Slow swings are easier to square up, so Path+ stops paying for that
+  and Bat-to-Ball+ takes it back: it goes with bat speed at -.67 instead of -.20, and with next season's runs at .05
+  instead of .25.
+* The hitter's misses and squaring up over what their path and pitches say, on their other days that season: .493 (-.041
+  to -.013). It follows a hitter's change in runs from season to season no better (.240 against .244).
+
 | step 1's share for the other seasons | 0% | 5% | 10% | **20%** | 35% | 50% | 75% |
 |---|---|---|---|---|---|---|---|
 | the grade with itself next season | .80 | .83 | .84 | **.85** | .86 | .86 | .84 |
@@ -543,8 +553,9 @@ no loss for other seasons. Other versions of step 1, by correlation with next se
 * It judges the swing, not the result. A flush lineout and a flush home run off the same swing grade the same.
 * Contact without an exit velocity (12% of fouls) is graded as contact of unknown quality, about 1.4 runs per 100
   above other fouls.
-* Whiffs and squaring up depend on the pitch, and its movement and type are not controlled for. A hitter who
-  sees harder pitches to hit may grade a little low.
+* Whiffs and squaring up depend on the pitch, and its speed, movement and type are not controlled for. A hitter who
+  sees harder pitches to hit may grade a little low. Taking what speed and movement predict off the grades changes
+  little: .521 with next season's runs against .520, and 5% of regulars move more than 5 points in Bat-to-Ball+.
 * Among regulars Swing+ follows Power+ (.71) and Bat-to-Ball+ (.37) and not Contact+ (-.20), and Path+ at .85.
 * It knows nothing about triples, which are the hitter's legs.
 * A switch hitter's smaller side is less certain. In 95 seasons with 150 or more swings from both sides, the two
