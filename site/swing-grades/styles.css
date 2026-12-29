@@ -41,10 +41,10 @@ input.num:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offse
   .stage .empty{min-height:800px} /* the card's height, so that the board keeps its own */
 }
 #boardTable{width:100%}
-#boardTable th,#boardTable td{padding:6px 4px; text-align:center; white-space:nowrap}
+#boardTable th,#boardTable td{padding:6px 3px; text-align:center; white-space:nowrap}
 #boardTable thead th{position:sticky; top:0; z-index:2; font-size:13px}
 #boardTable thead tr.group th{height:27px; padding-block:4px; color:var(--text-text-nav); font-weight:500; border-bottom:0}
-#boardTable thead tr.cols th{top:27px}
+#boardTable thead tr.cols th{top:27px; line-height:1.2; vertical-align:bottom} /* the longest grades' names are on two lines, so that the table fits beside the card at 1920px */
 #boardTable th button{all:unset; cursor:pointer}
 #boardTable th button:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:2px}
 #boardTable thead th:hover{color:var(--data-table-pl-data-table-cell-text)}

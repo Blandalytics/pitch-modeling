@@ -18,8 +18,8 @@
     { key: "contact", name: "Contact+", title: "The value of whiffing and fouling less" },
     { key: "power", name: "Power+", title: "The value of what a ball in play becomes" },
     { key: "hr_power", name: "HR Power+", title: "The home run part of Power+" },
+    { key: "bat_to_ball", name: "Bat-to-Ball+", title: "The value of meeting the ball, and squarely, over what the bat's path usually does" },
   ].map((c) => ({ ...c, good: 1 }));
-  const CARD_ONLY = [{ key: "bat_to_ball", name: "Bat-to-Ball+" }]; // grades with no column
   const share = (v) => `${(v / 10).toFixed(1)}%`, average = (v) => (v / 1000).toFixed(3).replace(/^0/, "");
   const SWINGS = [
     { key: "whiff", name: "Whiff%", title: "Whiffs per swing", good: -1 },
@@ -34,8 +34,8 @@
     { key: "home_run", name: "HR/BBE", title: "Home runs per batted ball" },
   ].map((c) => ({ say: share, good: 1, ...c }));
   const COLUMNS = [...GRADES, ...SWINGS, ...BATTED];
-  const FIGURED = [...COLUMNS, ...CARD_ONLY].map((c) => c.key); // what the season's file has a number for, by hitter
-  const gradeOf = (name) => [...GRADES, ...CARD_ONLY].find((g) => g.name === name).key;
+  const FIGURED = COLUMNS.map((c) => c.key); // what the season's file has a number for, by hitter
+  const gradeOf = (name) => GRADES.find((g) => g.name === name).key;
 
   let index = null, data = null, hitter = null, seq = 0;
   let team = "", bats = "", sortBy = "swing", flipped = false;
@@ -221,7 +221,7 @@
   function head(key, label, cls = "", title = "") {
     const low = key === "who" || COLUMNS.find((c) => c.key === key)?.good === -1; // the lowest is first until flipped
     const sort = sortBy === key ? (low !== flipped ? "ascending" : "descending") : "none";
-    return `<th scope="col" class="${cls}" aria-sort="${sort}"${title ? ` title="${esc(title)}"` : ""}><button type="button" data-sort="${key}">${label}</button></th>`;
+    return `<th scope="col" class="${cls}" aria-sort="${sort}"${title ? ` title="${esc(title)}"` : ""}><button type="button" data-sort="${key}">${label.replace(/^HR (?=Power)|^Bat-to-(?=Ball)/, "$&<br>")}</button></th>`;
   }
   function drawBoard() {
     const list = listed(), n = list.length, min = minSwings();
