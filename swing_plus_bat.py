@@ -86,7 +86,7 @@ PARTS = {"bat_speed": None, "tilt": "z_n", "attack_direction": "x_b", "attack_an
 FIELDS = list(PARTS)
 CREDIT = {"made_contact": 0.6, "squared_up": 0.4}  # the parts of step 2, and how much of each is the swing's
 MET = list(CREDIT)
-SQUARE = {"squared_up": np.linspace(0.4, 1.02, 8), "bat_speed": np.linspace(48, 81, 5)}  # knots of its surface
+SQUARE = {"squared_up": np.linspace(0.4, 1.05, 14), "bat_speed": np.linspace(48, 81, 5)}  # knots of its surface
 MODELS = {  # each model's outcomes in order; every one but the last is a stage
     "contact": ("whiff", "foul", "in_play"),
     "batted_ball": ("out", "single", "double", "triple", "home_run"),

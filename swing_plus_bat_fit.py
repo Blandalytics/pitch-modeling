@@ -47,6 +47,7 @@ from swing_plus_fit import FOLDS, corr, pairs, three
 KNOTS = {"bat_speed": 7, "tilt": 7, "attack_direction": 13, "attack_angle": 7}
 LAM = {"contact": 0.3, "batted_ball": 1.0}  # smoothing, against the average diagonal of the information
 HITTER = 0.2  # the other seasons' share of the loss
+SQUARE_LAM = 0.1  # smoothing of the squared-up surface: more of it blurs the climb near 90%
 TOGETHER = 0.25  # how far a count's effect may sit from the average one (a prior's sd)
 RIDGE = 1.0  # on the context
 START = 150_000  # rows for the first Newton steps
@@ -261,7 +262,7 @@ def squared(level, S, yes, fold, keep=None) -> tuple[np.ndarray, np.ndarray]:
 
     for _ in range(6):
         H, g = information(b)
-        Q[2:, 2:] = np.trace(H.sum(0)[2:, 2:]) / S.shape[1] * square_penalty()
+        Q[2:, 2:] = SQUARE_LAM * np.trace(H.sum(0)[2:, 2:]) / S.shape[1] * square_penalty()
         b = b + np.linalg.solve(H.sum(0) + Q, g.sum(0) - Q @ b)
     H, g = information(b)
     without = [b + np.linalg.solve(H.sum(0) - H[j] + Q, g.sum(0) - g[j] - Q @ b) for j in range(FOLDS)]
