@@ -597,9 +597,10 @@ The last column is the median wait after a full step when checking after every g
 * Sides with 150 to 299 swings hold up too: 97% of changes within a season and all of those between seasons
   moved the same way in the other half of the games.
 
-**Swing+ does not decide any of it.** Every row has Swing+, Contact+ and Power+ (from `swing_plus_bat.py`)
-before and after, with a 95% margin, to say whether the change helped. It takes about 470 swings on each
-side to see 15 points, so nine in ten changes within a season are too close to call.
+**Swing+ does not decide any of it.** Every row has Swing+, Contact+, Power+ and Path+ (from
+`swing_plus_bat.py`) before and after, with a 95% margin, to say whether the change helped. Swing+ takes about 470
+swings on each side to see 15 points, so nine in ten changes within a season are too close to call. Path+ takes about
+215, and is clear for one in five.
 
 Limits:
 

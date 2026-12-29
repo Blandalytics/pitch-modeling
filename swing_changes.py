@@ -26,7 +26,8 @@ in random order (P_SPLIT). Then
     both      both did
 
 Swing+ (swing_plus_bat.py) does not decide any of it. It is there to say whether the change helped,
-with a 95% margin: it needs several hundred swings on both sides to tell.
+with a 95% margin: it needs several hundred swings on both sides to tell. Path+, from the bat's path alone,
+needs about half as many.
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ PATH = ["bat_speed", "tilt", "direction", "angle"]  # in the order of swing_plus
 STATS = [*PATH, "depth"]
 RAW = {"bat_speed": "bat_speed", "tilt": "tilt", "direction": "attack_direction", "angle": "attack_angle",
        "depth": "intercept_y"}  # fmt: skip
-GRADES = {"swing_runs": "Swing+", "contact_runs": "Contact+", "power_runs": "Power+"}
+GRADES = {"swing_runs": "Swing+", "contact_runs": "Contact+", "power_runs": "Power+", "path_runs": "Path+"}
 WHO = ["batter", "stand", "season"]
 SPEEDS = np.linspace(74, 100, 5)  # knots of the velocity curves, mph
 MIN_SWINGS = 300  # by a hitter in a season

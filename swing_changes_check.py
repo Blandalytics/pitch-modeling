@@ -98,7 +98,10 @@ def main() -> None:
     per = np.sqrt(np.diag(yard.cov))
     out = {"step": dict(zip(sc.STATS, yard.step)), "noise": dict(zip(sc.STATS, per)), "slopes": G.attrs["slopes"], "league": G.attrs["league"],
            "swings each side": dict(zip(sc.STATS, 8 * (per / yard.step) ** 2))}  # fmt: skip
-    out["Swing+ swings each side"] = 8 * yard.grade_var[0] / sc.bat.Model.load().meta["plus"]["swing"]["sd"] ** 2
+    plus, wait = sc.bat.Model.load().meta["plus"], {}
+    for i, (col, title) in enumerate(sc.GRADES.items()):
+        wait[title] = 8 * yard.grade_var[i] / plus[col.removesuffix("_runs")]["sd"] ** 2
+    out["swings each side to see 15 points"] = wait
     out["shares"] = {
         k: d["change"].value_counts(normalize=True).to_dict() | {"hitters": len(d)} for k, d in R.groupby("kind")
     }
@@ -109,9 +112,10 @@ def main() -> None:
     out["unseen games"] = {"flags": int(m.sum()), "same direction": float(((found[m] * there[m]).sum(1) > 0).mean()),
                            "share of its size": share(found[m], there[m]), "main stat still over half a step": float((main_one[m] > 0.5).mean())}  # fmt: skip
 
-    helped = lambda d: (d["Swing+ after"] - d["Swing+ before"]) / d["Swing+ margin"]
-    out["Swing+ clearly"] = {k: {"up": float((helped(d) > 1).mean()), "down": float((helped(d) < -1).mean())}
-                             for k, d in R[R["change"] != "none"].groupby("kind")}  # fmt: skip
+    for title in ("Swing+", "Path+"):
+        helped = lambda d: (d[f"{title} after"] - d[f"{title} before"]) / d[f"{title} margin"]  # noqa: B023, E731
+        out[f"{title} clearly"] = {k: {"up": float((helped(d) > 1).mean()), "down": float((helped(d) < -1).mean())}
+                                   for k, d in R[R["change"] != "none"].groupby("kind")}  # fmt: skip
     w = R[(R["kind"] == "within") & (R["change"] != "none")]
     after = G.groupby(sc.WHO)[["n", *sc.STATS]].sum()
     after = after[after["n"] >= 200]
