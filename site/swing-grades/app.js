@@ -14,11 +14,12 @@
 
   // the leaderboard's columns: key, label, title. `good` is which way helps the hitter, and so which way sorts first
   const GRADES = [
-    { key: "swing", name: "Swing+", title: "Contact and Power added together, in runs" },
+    { key: "swing", name: "Swing+", title: "Contact, Power and Bat-to-Ball added together, in runs" },
     { key: "contact", name: "Contact+", title: "The value of whiffing and fouling less" },
     { key: "power", name: "Power+", title: "The value of what a ball in play becomes" },
     { key: "hr_power", name: "HR Power+", title: "The home run part of Power+" },
   ].map((c) => ({ ...c, good: 1 }));
+  const CARD_ONLY = [{ key: "bat_to_ball", name: "Bat-to-Ball+" }]; // grades with no column
   const share = (v) => `${(v / 10).toFixed(1)}%`, average = (v) => (v / 1000).toFixed(3).replace(/^0/, "");
   const SWINGS = [
     { key: "whiff", name: "Whiff%", title: "Whiffs per swing", good: -1 },
@@ -33,7 +34,8 @@
     { key: "home_run", name: "HR/BBE", title: "Home runs per batted ball" },
   ].map((c) => ({ say: share, good: 1, ...c }));
   const COLUMNS = [...GRADES, ...SWINGS, ...BATTED];
-  const gradeOf = (name) => GRADES.find((g) => g.name === name).key;
+  const FIGURED = [...COLUMNS, ...CARD_ONLY].map((c) => c.key); // what the season's file has a number for, by hitter
+  const gradeOf = (name) => [...GRADES, ...CARD_ONLY].find((g) => g.name === name).key;
 
   let index = null, data = null, hitter = null, seq = 0;
   let team = "", bats = "", sortBy = "swing", flipped = false;
@@ -64,11 +66,11 @@
       i, id, name: c.name[i], team: c.team[i], bats: c.bats[i], both: c.both[i] === "1", swings: c.swings[i],
       is: Object.fromEntries(parts.map((p) => [p, c[p][i] / 10])),
       adds: Object.fromEntries(parts.map((p, k) => [p, [0, 1, 2].map((q) => c.adds[3 * k + q][i])])),
-      ...Object.fromEntries(COLUMNS.map(({ key }) => [key, c[key][i]])),
+      ...Object.fromEntries(FIGURED.map((key) => [key, c[key][i]])),
     }));
     const pool = rows.filter((h) => h.swings >= doc.pool);
     const sorted = (get) => pool.map(get).sort((a, b) => a - b);
-    const others = Object.fromEntries([...parts.map((p) => [p, sorted((h) => h.is[p])]), ...COLUMNS.map(({ key }) => [key, sorted((h) => h[key])])]);
+    const others = Object.fromEntries([...parts.map((p) => [p, sorted((h) => h.is[p])]), ...FIGURED.map((key) => [key, sorted((h) => h[key])])]);
     return { ...doc, rows, others };
   }
   function load(season) {
@@ -346,7 +348,7 @@
   function words(el) {
     const T = TRAITS[el.dataset.trait];
     if (el.dataset.tip === "models") {
-      return `<strong>${esc(hitter.name)}</strong>` + pairs(["Contact+", "Power+", "HR Power+", "Swing+"].map((g) => { const k = gradeOf(g); return [g, `${hitter[k]}, ${percentile(k, hitter[k])} Percentile`]; }));
+      return `<strong>${esc(hitter.name)}</strong>` + pairs(["Contact+", "Power+", "HR Power+", "Bat-to-Ball+", "Swing+"].map((g) => { const k = gradeOf(g); return [g, `${hitter[k]}, ${percentile(k, hitter[k])} Percentile`]; }));
     }
     if (el.dataset.tip === "callout") {
       return `<strong>${T.name}</strong>What this part of the swing does to each rate, next to MLB average on the same pitches. BAcon is 1 minus outs per batted ball, and HR/BBE is home runs per batted ball. White is within 0.25% or .0025 of no change.`;
@@ -393,7 +395,8 @@
     const h = index && readHash();
     if (h && (h.season !== data?.season || h.id !== hitter?.id || (h.side && h.side !== hitter?.bats))) open({ ...h, season: h.season || data?.season });
   });
-  fetch(`${BASE}index.json?v=${Math.floor(Date.now() / 3.6e6)}`).then((r) => answer(r).json()).then((ix) => {
+  // FIGURED is in the address so that a browser doesn't pair this page with an index it kept from before a grade was added
+  fetch(`${BASE}index.json?v=${FIGURED.length}-${Math.floor(Date.now() / 3.6e6)}`).then((r) => answer(r).json()).then((ix) => {
     index = ix;
     seasonSel.innerHTML = ix.seasons.map((s) => `<option>${s.season}</option>`).join("");
     const q = new URLSearchParams(location.search), min = parseInt(q.get("min"), 10);

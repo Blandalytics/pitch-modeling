@@ -44,6 +44,8 @@ GRADES = {
     "contact": "Contact+",
     "power": "Power+",
     "hr_power": "HR Power+",
+    "path": "Path+",
+    "bat_to_ball": "Bat-to-Ball+",
 }  # column -> swing_plus_bat's
 RIDGE = 0.5  # as swing_plus_bat_fit.League
 PLATE = 17 / 12  # ft, the front of the plate
