@@ -3,6 +3,9 @@
     raw = savant_swings.read("savant/")               # a folder of Statcast Search exports
     pitches = savant_swings.to_statfast(raw)          # then hitter_response / swing_plus
 
+Run the search with Player Type set to Batter: player_name is whoever it was run by, and the hitters' names
+come from it. to_statfast stops if they are someone else's.
+
 Savant and statfast (the MLB Stats API) carry the same pitches with these differences:
 
 * release_pos_x / release_pos_z are at the release point in Savant and on the y = 50 ft plane of the
@@ -43,6 +46,10 @@ KEYS = ["game_pk", "at_bat_index", "pitch_number"]
 def to_statfast(raw: pd.DataFrame) -> pd.DataFrame:
     """One row per pitch in statfast's columns, plus bat tracking (BAT) and EXTRA."""
     raw = raw.drop_duplicates(["game_pk", "at_bat_number", "pitch_number"]).reset_index(drop=True)
+    # a pitcher's name covers every hitter they faced. Two hitters in a game can share one (Max Muncy, twice)
+    if (raw.groupby(["game_pk", "player_name"])["batter"].nunique() > 2).any():
+        raise ValueError("player_name is not the hitter's in these pitches, or not in all of them. Export them "
+                         "from Statcast Search again with Player Type set to Batter")  # fmt: skip
     d = raw[SAME].copy()
     num = [c for c in SAME if c not in ("game_date", "stand", "p_throws", "pitch_type", "home_team", "events")]
     d[num] = d[num].apply(pd.to_numeric, errors="coerce")

@@ -200,7 +200,8 @@ python swing_plus.py savant/ --out swing_plus_2026.csv
 ```
 
 `savant/` holds Statcast Search exports (`.csv` or `.parquet`, whole games), which have the bat
-tracking that statfast files do not. `savant_swings.py` puts them in the scorer's format.
+tracking that statfast files do not. Run the search with Player Type set to Batter: the hitters' names come
+from it, and other exports are turned away. `savant_swings.py` puts them in the scorer's format.
 A switch hitter has two swings, so each side of the plate is a row of its own, in the fit as in the output
 (`bats` is the side and `switch_hitter` marks who has two). `--swings` also writes every swing's values.
 
@@ -291,7 +292,7 @@ measurements above.
 A grade for every swing, read from how the bat moved, whether it met the ball, and how squarely. As in Stuff+,
 outcomes are predicted first and priced after, with the pitch's location, the count and both hands controlled
 for. Where the ball went, its launch angle and the pitch's movement stay out, so grading runs on raw Savant
-exports without any of the pitch models.
+exports (by batter, as above) without any of the pitch models.
 
 ```bash
 python swing_plus_bat.py savant/ --out swings.csv --hitters hitters.csv [--probs]
