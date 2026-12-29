@@ -230,6 +230,20 @@ of back-to-back seasons, 2023-26, 500 or more pitches in each (`--validate`):
 * **Multiplying shrinks toward zero from both sides**, so it helps a pitcher below average to be
   unstable. xG has no such side.
 
+## Getting the Pitches
+
+Seasons are not kept in this repo. [statcast_scraper](https://github.com/Blandalytics/statcast_scraper) pulls
+them from the MLB Stats API in the format the scripts here read, one season in a minute or two:
+
+```bash
+git clone https://github.com/Blandalytics/statcast_scraper
+pip install orjson requests pandas pyarrow    # Python 3.12 or later
+python statcast_scraper/statfast.py mlb-season 2025 -o statfast_2025.parquet
+python statcast_scraper/statfast.py mlb-season 2026 -o statfast_2026.parquet
+```
+
+`.gitignore` leaves out `.parquet` files, so a pull stays out of commits.
+
 ## Pitch Mix Changes
 
 Which pitchers are throwing a different mix from their own earlier one, and since when, for each time it
