@@ -84,6 +84,18 @@
   const latest = () => String(index.seasons[0].season);
   const usual = () => F.season === latest() && !F.team && !F.month && !F.role && !F.from && F.min === "" && !F.moves.some((m) => m.t !== null);
 
+  // the pitcher charted first, by Changed From: Joey Cantillo, or Emerson Hancock for Last Season. The top row stands in
+  // when the other filters leave that pitcher out
+  const FIRST = { "": 676282, 0: 676282, 1: 676106 };
+  const preset = () => { const list = listed(); return list.find((r) => r.id === FIRST[F.from]) || list[0]; };
+  // a new Changed From moves the chart on to its own first pitcher, unless the visitor has opened someone else
+  function follow(change) {
+    const was = preset(), still = was && shown && was.id === shown.id && was.season === shown.season;
+    change();
+    const now = preset();
+    if (still && now && (now.id !== shown.id || now.season !== shown.season)) choose(now.season, now.id, false);
+  }
+
   function chips(box, items, on) {
     box.innerHTML = items.map(([k, label]) => `<button type="button" class="plpd-chip" data-key="${k}" aria-pressed="${k === on}">${label}</button>`).join("");
   }
@@ -118,7 +130,7 @@
   for (const id of ["role", "from"]) $(id).addEventListener("click", (ev) => {
     const b = ev.target.closest("button");
     if (!b) return;
-    F[id] = b.dataset.key;
+    if (id === "from") follow(() => { F.from = b.dataset.key; }); else F[id] = b.dataset.key;
     chips($(id), id === "role" ? ROLES : FROMS, F[id]);
     $(id).querySelector(`[data-key="${F[id]}"]`).focus({ preventScroll: true }); // the chips are rebuilt
     changed();
@@ -144,7 +156,7 @@
     changed();
   });
   $("reset").addEventListener("click", () => {
-    Object.assign(F, { season: latest(), team: "", month: "", role: "", from: "", min: "", moves: [] });
+    follow(() => Object.assign(F, { season: latest(), team: "", month: "", role: "", from: "", min: "", moves: [] }));
     drawFilters();
     changed();
     $("season").focus({ preventScroll: true });
@@ -239,7 +251,7 @@
   const fit = () => (card.clientWidth < 360 ? "narrow" : card.clientWidth < 838 ? "tall" : "wide"); // no text under 12px in any
   function put() { layout = fit(); drawn = MixChart.svg(shown, { layout, logo: LOGO, line: index.line / 10 }); card.innerHTML = drawn.markup; }
   new ResizeObserver(() => { if (shown && card.clientWidth && fit() !== layout) put(); }).observe(card);
-  async function choose(season, id) {
+  async function choose(season, id, scroll = true) { // scroll the table to the pitcher
     const mine = ++seq, years = seasonsOf.get(id);
     if (!years) { none("That pitcher hasn't thrown 200 pitches in a season here."); return; }
     if (!years.includes(season)) season = years[0];
@@ -257,7 +269,7 @@
     yearSel.disabled = years.length < 2;
     put();
     showPicked();
-    markRows(true);
+    markRows(scroll);
     writeUrl();
   }
   function none(why) {
@@ -401,10 +413,10 @@
     for (const id of ["season", "team", "month", "min"]) $(id).disabled = false;
     $("split").hidden = $("totals").hidden = false;
     setStatus("");
-    const h = readHash(), top = listed()[0] || rows[0];
+    const h = readHash(), top = preset() || rows[0];
     drawTable();
     drawTotals();
     $("reset").hidden = usual();
-    return h.id ? choose(h.season, h.id) : choose(top.season, top.id);
+    return h.id ? choose(h.season, h.id) : choose(top.season, top.id, false);
   }).catch(failed);
 })();
