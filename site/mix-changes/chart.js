@@ -1,7 +1,7 @@
 /* A pitcher-season's pitch mix chart, as one SVG: the difference line with a mark at each change, the usage table and the
    usage of the types that moved. It is pitch_mix_charts.py's, by the same rules, so the two always agree. A phone gets the
-   same parts in one column. No text is under 20 units, which is 12px once the wide chart is 840px across, or the tall one
-   360. */
+   same parts in one column, and a narrow one less room beside the text. No text is under 20 units, which is 12px once the
+   wide chart is 840px across, the tall one 360, or the narrow one 300. */
 const MixChart = (() => {
   "use strict";
   // the Pitcher List Design System's pitch-* tokens; types it has none for take the nearest one's
@@ -78,7 +78,8 @@ const MixChart = (() => {
   // ---------- the drawing ----------
   const LAYOUTS = {
     wide: { W: 1400, H: 800, left: 45, right: 1355, name: [66, 43], sub: 107, title: 164, plot: [90, 212, 923, 676], table: [987, 164], logo: [1075, 32, 280], foot: 772, columns: [1190, 1270, 1355], row: 36.5 },
-    tall: { W: 600, left: 22, right: 578, name: [50, 38], sub: 86, title: 140, plot: [72, 172, 578, 480], table: [22, 604], columns: [370, 470, 578], row: 38 },
+    tall: { W: 600, left: 22, right: 578, name: [50, 38], sub: 86, title: 140, plot: [72, 172, 578, 480], table: [22, 604], columns: [370, 470, 578], from: 270, row: 38 },
+    narrow: { W: 500, left: 16, right: 484, name: [50, 36], sub: 86, title: 140, plot: [68, 172, 484, 480], table: [16, 604], columns: [290, 380, 484], from: 236, row: 38 },
   };
   const text = (cls, x, y, words, more = "") => `<text class="${cls}" x="${near(x)}" y="${near(y)}"${more}>${esc(words)}</text>`;
   const path = (points) => points.map(([x, y], i) => `${i ? "L" : "M"}${near(x)} ${near(y)}`).join("");
@@ -110,13 +111,13 @@ const MixChart = (() => {
     const X = (v) => x0 + ((x1 - x0) * v) / end, Y = (v) => y1 - ((y1 - y0) * v) / top;
     let out = "";
     for (let t = 0; t <= top + 1e-9; t += by) out += `<line class="grid" x1="${x0}" x2="${x1}" y1="${near(Y(t))}" y2="${near(Y(t))}"/>` + text("r", x0 - 9, Y(t) + 7, `${t}%`);
-    marks(n).filter((_, i) => !few || i % 2 === 0).forEach((m) => { out += text("m", X(m), y1 + 28, thousands(m)); });
+    marks(n).filter((_, i) => !few || i % 2 === 0).forEach((m) => { const s = thousands(m); out += text("m", Math.min(X(m), x1 + 10 - 5.8 * s.length), y1 + 28, s); }); // the last one stays on the page
     out += text("m", (x0 + x1) / 2, y1 + 58, "Pitches Thrown");
     return { X, Y, out };
   }
 
   function svg(d, { layout = "wide", logo = "", more = "", line = 22.5 } = {}) {
-    const L = LAYOUTS[layout], tall = layout === "tall", end = d.n * 1.015;
+    const L = LAYOUTS[layout], tall = layout !== "wide", end = d.n * 1.015;
     const several = d.mixes.length > 2, [tx, ty] = L.table, row0 = ty + 80;
     const row = tall ? L.row : Math.min(L.row, 256 / Math.max(1, d.listed.length - 1)); // closer together past eight types
     const listEnd = row0 + row * (d.listed.length - 1);
@@ -143,13 +144,14 @@ const MixChart = (() => {
       const dates = [day(f.date), short(f.date)], both = [left, !left];
       const beside = dates.flatMap((s) => both.map((flip) => [s, flip, 0])), over = [0, 1, 2].flatMap((down) => both.map((flip) => [dates[1], flip, down]));
       const pick = beside.find((o) => free(spot(o), [...bars, ...placed])) || over.find((o) => free(spot(o), placed)) || beside[0];
-      placed.push(spot(pick));
+      const [l, t, r, u] = spot(pick);
+      placed.push([l - 16, t, r + 16, u]);
       return { x, date: pick[0], flip: pick[1], down: pick[2], box: spot(pick) };
     });
     // the line stays under the labels, however many deep they are
     const deep = Math.max(0, ...labels.map((l) => l.down)), room = deep ? 1 - (54 * (deep + 1) + 12) / (y1 - y0) : 0.85;
     const peak = Math.max(0, ...d.lines.flat().map((p) => p[1])), top = Math.max(30, Math.ceil(peak / room / 5) * 5);
-    const a = axes(L.plot, end, top, top > 60 ? 20 : 10, d.n);
+    const a = axes(L.plot, end, top, top > 60 ? 20 : 10, d.n, layout === "narrow" && marks(d.n).length > 5);
     body += a.out + `<line class="cutoff" x1="${x0}" x2="${x1}" y1="${near(a.Y(line))}" y2="${near(a.Y(line))}"/>`;
     d.found.forEach((f) => { body += `<line class="changed" x1="${near(a.X(f.hit))}" x2="${near(a.X(f.hit))}" y1="${y0}" y2="${y1}"/>`; });
     if (d.lines.length) d.lines.forEach((p) => { body += `<path class="line" d="${path(p.map(([x, y]) => [a.X(x), a.Y(y)]))}"/>`; });
@@ -163,7 +165,7 @@ const MixChart = (() => {
 
     // the table
     body += text("title", tx, ty, d.head);
-    const from = tall ? 270 : L.columns[0];
+    const from = L.from || L.columns[0];
     const cols = d.mixes.length === 2 ? L.columns : d.mixes.map((_, i) => (d.mixes.length > 1 ? from + ((L.right - from) * i) / (d.mixes.length - 1) : L.right));
     [...d.names, ...(d.mixes.length === 2 ? ["Change"] : [])].forEach((s, i) => { body += text("col r", cols[i], ty + 40, s); });
     d.listed.forEach((t, i) => {
@@ -180,7 +182,7 @@ const MixChart = (() => {
     let b = null;
     if (small) {
       const high = Math.max(...d.rolling.flatMap((p) => p[1])), by = high > 30 ? 20 : 10, roof = by * Math.ceil((high + 1) / by);
-      b = axes(small, end, roof, by, d.n, !tall && marks(d.n).length > 5);
+      b = axes(small, end, roof, by, d.n, layout !== "tall" && marks(d.n).length > 5);
       body += text("title", tx, small[1] - 23, "Significant Type Changes") + b.out;
       d.charted.forEach((t, i) => { body += `<path class="usage" style="stroke:${COLOR[d.types[t][0]]}" d="${path(d.rolling.map(([e, v]) => [b.X(e), b.Y(v[i])]))}"/>`; });
       d.found.forEach((f) => { body += `<line class="changed" x1="${near(b.X(f.hit))}" x2="${near(b.X(f.hit))}" y1="${near(small[1])}" y2="${near(small[3])}"/>`; });

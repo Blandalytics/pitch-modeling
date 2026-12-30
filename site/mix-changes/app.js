@@ -236,7 +236,7 @@
   // ---- the chart --------------------------------------------------------------------------------------
   const card = $("card"), empty = $("empty"), png = $("png"), yearSel = $("year");
   let layout = "", drawn = null;
-  const fit = () => (card.clientWidth < 838 ? "tall" : "wide"); // no text under 12px in either
+  const fit = () => (card.clientWidth < 360 ? "narrow" : card.clientWidth < 838 ? "tall" : "wide"); // no text under 12px in any
   function put() { layout = fit(); drawn = MixChart.svg(shown, { layout, logo: LOGO, line: index.line / 10 }); card.innerHTML = drawn.markup; }
   new ResizeObserver(() => { if (shown && card.clientWidth && fit() !== layout) put(); }).observe(card);
   async function choose(season, id) {
