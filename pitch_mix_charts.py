@@ -77,7 +77,8 @@ def draw(now: pm.Season, last: pm.Season | None, out: Path) -> None:
     ax = fig.add_axes([LEFT + 0.032, 0.155, 0.595, 0.58], facecolor=BACKGROUND)
     ax.spines[:].set_visible(False)
     ax.tick_params(length=0, pad=8)
-    end, top = x[-1] * 1.015, max(40, np.ceil((np.nanmax(y) + 14) / 5) * 5)
+    # the labels take the top 11%, and the line stays under them
+    end, top = x[-1] * 1.015, max(30, np.ceil(np.nanmax(y) / 0.85 / 5) * 5)
     ax.set(xlim=(0, end), ylim=(0, top))
     ticks = range(0, int(top) + 1, 10)
     ax.set_yticks(ticks, [f"{t}%" for t in ticks], color=SOFT, va="center", **font(400, 14))
@@ -87,7 +88,8 @@ def draw(now: pm.Season, last: pm.Season | None, out: Path) -> None:
     ax.set_xticks(marks, [f"{m:,}" for m in marks], color=SOFT, **font(400, 14))
     ax.set_xlabel("Pitches Thrown", color=SOFT, labelpad=8, **font(400, 14))
     ax.axhline(100 * pm.LINE, color=SOFT, lw=1.5, ls=(0, (6, 4)), zorder=1)
-    ax.plot(x, y, color=HEADER, lw=3, solid_capstyle="round", solid_joinstyle="round", zorder=4)
+    for part in np.split(np.arange(now.n), [hit for hit, _ in found]):  # it starts over at each alert
+        ax.plot(x[part], y[part], color=HEADER, lw=3, solid_capstyle="round", solid_joinstyle="round", zorder=4)
     behind = {"fc": BACKGROUND, "ec": "none", "pad": 1}
     for i, (hit, _) in enumerate(found):
         ax.plot([hit] * 2, [0, top], color=CHANGED, lw=3, alpha=0.8, zorder=2)
