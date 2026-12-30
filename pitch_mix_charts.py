@@ -77,7 +77,8 @@ def draw(now: pm.Season, last: pm.Season | None, out: Path) -> None:
     ax = fig.add_axes([LEFT + 0.032, 0.155, 0.595, 0.58], facecolor=BACKGROUND)
     ax.spines[:].set_visible(False)
     ax.tick_params(length=0, pad=8)
-    end, top = x[-1] * 1.015, max(40, np.ceil((np.nanmax(y) + 14) / 5) * 5)
+    # the labels take the top 11%, and the line stays under them
+    end, top = x[-1] * 1.015, max(30, np.ceil(np.nanmax(y) / 0.85 / 5) * 5)
     ax.set(xlim=(0, end), ylim=(0, top))
     ticks = range(0, int(top) + 1, 10)
     ax.set_yticks(ticks, [f"{t}%" for t in ticks], color=SOFT, va="center", **font(400, 14))
