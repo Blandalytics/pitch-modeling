@@ -1,0 +1,133 @@
+/* mix-changes page layout on top of PLPD (shared/plpd.css), after swing-grades. The chart's own styles are in chart.js. */
+[hidden]{display:none !important}
+*{box-sizing:border-box}
+.page{max-width:1720px; margin:0 auto; padding:32px var(--layout-page-content-gutter) 64px; display:flex; flex-direction:column; gap:var(--space-600)}
+.controls{display:flex; flex-direction:column; gap:var(--space-400)}
+.controls .plpd-status{margin:0}
+.row{display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-400)}
+.controls select.plpd-filter-dropdown,.picker select.plpd-filter-dropdown{width:auto; min-width:110px; font-variant-numeric:tabular-nums}
+/* plpd's resting chip label is under 4.5:1 here */
+.controls .plpd-chip[aria-pressed=false]{color:var(--navy-300)}
+.controls .plpd-chip[aria-pressed=false]:hover{color:var(--brand-brand-cyan)}
+.controls .plpd-text-btn{color:var(--navy-300)}
+.controls .plpd-text-btn:hover{color:var(--brand-brand-cyan)}
+input.num{height:40px; width:130px; padding:0 12px; border:1px solid var(--borders-border-tab); border-radius:var(--radius-lg);
+  background:var(--surfaces-surface-3); box-shadow:var(--shadow-pl-filter-search-input-inset); font-family:var(--font-text); font-size:14px;
+  font-weight:500; line-height:1.2; color:var(--text-text-cell); font-variant-numeric:tabular-nums}
+input.num::placeholder{color:var(--navy-300); opacity:1}
+input.num:hover{background-color:#262940}
+input.num:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:2px}
+.moves{display:flex; flex-wrap:wrap; gap:10px 24px}
+.move{display:flex; align-items:center; gap:8px; font-family:var(--font-text); font-size:14px; color:var(--text-text-nav)}
+.move input.num{width:68px}
+.move .plpd-btn{color:var(--navy-300)}
+
+.split{display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.62fr); gap:var(--space-600); align-items:stretch}
+.board{display:flex; flex-direction:column; min-width:0}
+.count{margin:0 0 10px; font-family:var(--font-display); font-size:16px; font-weight:700; line-height:1.3; color:var(--brand-brand-cyan)}
+@media (min-width:1401px){
+  .board{container-type:size}
+  .board-wrap{max-height:calc(100cqh - 31px)}
+}
+#table{width:100%}
+#table th,#table td{padding:8px 10px; text-align:left; vertical-align:top}
+#table .n{text-align:right}
+#table thead th{position:sticky; top:0; z-index:2}
+#table th button{all:unset; cursor:pointer}
+#table th button:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:2px}
+#table thead th:hover{color:var(--data-table-pl-data-table-cell-text)}
+#table td{font-size:14px; line-height:1.35; font-variant-numeric:tabular-nums; background:var(--data-table-pl-data-table-scroll-base-bg)}
+#table td.none{color:var(--text-text-nav); white-space:normal}
+#table td a{color:var(--brand-brand-cyan); text-decoration:none; font-family:var(--font-display); font-weight:600}
+#table td a:hover,#table td a:focus-visible{text-decoration:underline}
+#table .meta{display:block; color:var(--text-text-nav); font-size:13px}
+#table .moved span{display:block}
+#table .moved i{font-style:normal; color:var(--text-text-nav)}
+#table tbody tr[data-row]{cursor:pointer}
+#table tbody tr[data-row]:hover td,#table tbody tr.on td{background:#242d55}
+#table tbody tr.on td:first-child{box-shadow:inset 3px 0 0 var(--brand-brand-cyan)}
+#table tbody tr:last-child td{border-bottom:0}
+
+.stage{min-width:0; display:flex; flex-direction:column; gap:var(--space-400)}
+.picker{display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-400); position:relative; z-index:4}
+.grow{flex:1 1 260px; max-width:460px}
+.grow .plpd-autocomplete{width:100%}
+#png{margin-left:auto}
+.suggest-list{max-height:354px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--navy-500) transparent}
+.suggest-list li span{white-space:nowrap}
+.suggest-list li small{min-width:0; overflow:hidden; text-overflow:ellipsis; color:var(--navy-300)}
+.suggest-list li.none{cursor:default; color:var(--navy-300)}
+.card{border-radius:var(--radius-xl); overflow:hidden; box-shadow:var(--shadow-pl-data-table-wrap-shadow)}
+.card svg{display:block; width:100%; height:auto; touch-action:pan-y}
+.card.wait{opacity:.5}
+.empty{display:flex; align-items:center; justify-content:center; min-height:320px; margin:0; color:var(--text-text-nav); text-align:center}
+
+.totals{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--space-600)}
+.bars{display:flex; flex-direction:column; gap:2px; margin-top:14px}
+.bar{all:unset; box-sizing:border-box; display:grid; grid-template-columns:var(--label) minmax(0, 1fr) 40px; align-items:center; gap:12px; min-height:32px;
+  padding:0 6px; border-radius:var(--radius-md); font-family:var(--font-text); font-size:14px; color:var(--text-text-cell); font-variant-numeric:tabular-nums}
+#bySeason{--label:44px} #swaps{--label:220px}
+button.bar{cursor:pointer}
+button.bar:hover{background:var(--overlay-overlay-white-08)}
+button.bar:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:-2px}
+.bar .fill{height:14px; border-radius:0 4px 4px 0; background:var(--chart-blue); min-width:2px}
+.bar.off .fill{opacity:.4}
+.bar .total{text-align:right; font-weight:600}
+.bars p{margin:0; color:var(--text-text-nav); font-size:14px}
+
+.tooltip{position:fixed; z-index:10; top:0; left:0; max-width:min(320px, calc(100vw - 24px)); pointer-events:none}
+.tooltip strong{display:block; margin-bottom:6px; font-family:var(--font-display); font-weight:700; color:var(--base-white)}
+.tooltip dl{margin:0; display:grid; grid-template-columns:auto auto; gap:4px 16px}
+.tooltip dt{color:var(--navy-300)}
+.tooltip dd{margin:0; text-align:right; font-weight:500; color:var(--base-white); font-variant-numeric:tabular-nums}
+.tooltip dt i{display:inline-block; width:10px; height:3px; margin-right:7px; vertical-align:middle; border-radius:2px}
+
+.how .plpd-prose p{margin:0 0 10px}
+.how .plpd-prose p:last-child{margin-bottom:0}
+.how summary{display:flex; align-items:center; gap:10px; cursor:pointer; list-style:none; width:max-content}
+.how summary::-webkit-details-marker{display:none}
+.how summary::before{content:""; width:8px; height:12px; background:var(--brand-brand-cyan);
+  clip-path:polygon(0 12%, 22% 0, 100% 50%, 22% 100%, 0 88%, 58% 50%); transition:transform .15s}
+.how details[open] summary::before{transform:rotate(90deg)}
+.how summary:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offset:4px; border-radius:4px}
+.how details[open] summary{margin-bottom:10px}
+
+@media (max-width:1400px){
+  .split{grid-template-columns:minmax(0, 1fr)}
+  .board-wrap{max-height:min(45vh, 420px)}
+}
+@media (max-width:860px){.totals{grid-template-columns:minmax(0, 1fr)}}
+@media (max-width:640px){
+  .page{padding:20px 8px 48px; gap:var(--space-400)}
+  .plpd-page-header{padding:0 8px}
+  .controls{padding:16px 12px 12px}
+  .row{gap:12px}
+  .row > .plpd-filter-field{flex:1 1 40%}
+  .controls .row > .plpd-filter-field:has(.plpd-chips),.controls .row > .plpd-filter-field:has(.moves){flex-basis:100%}
+  .controls .row select.plpd-filter-dropdown,.controls .row > .plpd-filter-field > input.num{width:100%}
+  .move{flex-wrap:wrap; width:100%}
+  .controls .move select.plpd-filter-dropdown{width:auto; flex:1 1 120px}
+  .picker{gap:12px; padding:0 4px}
+  .picker .grow{flex-basis:100%; max-width:none}
+  .picker .plpd-filter-field:not(.grow),.picker .plpd-btn{flex:1 1 40%}
+  .picker select.plpd-filter-dropdown{width:100%}
+  #png{margin-left:0}
+  .count{padding:0 8px}
+  #table th,#table td{padding:8px 6px}
+  #table td{white-space:normal}
+  /* a row's pitches go under it, across the table */
+  #table,#table thead,#table tbody{display:block}
+  #table thead{position:sticky; top:0; z-index:2}
+  #table tr{display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) 84px}
+  #table thead th:last-child{display:none}
+  #table tbody tr[data-row] td:not(.moved){border-bottom:0; padding-bottom:2px}
+  #table .moved{grid-column:1 / -1; padding-top:2px}
+  #table .moved span{display:inline-block; margin-right:14px; white-space:nowrap}
+  #table tbody tr.on td.moved{box-shadow:inset 3px 0 0 var(--brand-brand-cyan)}
+  #table td.none{grid-column:1 / -1}
+  #swaps{--label:170px}
+}
+@media (pointer:coarse){.controls .plpd-chip,.plpd-btn,.controls select,.picker select,.controls input,.plpd-text-btn,.bar{min-height:44px} .plpd-autocomplete__input,input.num,select.plpd-filter-dropdown{font-size:16px !important}}
+@media (prefers-reduced-motion:reduce){.how summary::before{transition:none}}
+h1,h2{text-wrap:balance}
+p{text-wrap:pretty}

@@ -879,6 +879,7 @@ batted-ball results) are valued with linear weights.
 | `swing_changes_check.py` | measures how far to trust it |
 | `savant_swings.py` | Statcast Search exports in the scorer's format, with bat tracking |
 | `site/hitter-heatmaps/` | the blandalytics.com/hitter-heatmaps/ page, and `build.py`, which makes its data from `hitter_response.py`'s output (the data itself is not kept here) |
+| `site/mix-changes/` | the blandalytics.com/mix-changes/ page: every change `pitch_mix.py` finds, with filters by pitch, and `pitch_mix_charts.py`'s chart for any pitcher with 200 or more pitches in a season. `build.py` makes its data (the data itself is not kept here), and `tile-mix-changes.webp` is its picture for the homepage |
 | `site/swing-grades/` | the blandalytics.com/swing-grades/ page: a leaderboard of hitters' Swing+, Contact+, Power+, HR Power+, Bat-to-Ball+ and predicted outcomes, and a card for each hitter's average swing. `build.py` makes its data with `swing_plus_bat.py` (the data itself is not kept here) |
 | `xwoba_ev.py`, `models/xwoba_ev.npz` | xwOBA from exit velocity, launch angle and spray angle |
 | `abs_2026.py`, `constants/abs_2026.json` | the 2026 ABS adjustment: reference zones and recalibrated stages |
