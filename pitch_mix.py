@@ -13,16 +13,20 @@ The earlier mix is everything the pitcher threw before in the season, with last 
 as the first PRIOR pitches of it, so it matters early and fades. A pitcher without LEAST pitches last
 season has only their own, and no line until there are WINDOW of them.
 
-After each pitch, the line is the last WINDOW pitches against everything before them, unless a change
-may have begun at the start of an outing in the last RECENT pitches: one the mix since differs from
-the mix before by RESET or more, and by BREAK times its noise or over WINDOW pitches. Then it is
-everything since that outing against everything before it. The noise is pure chance times how much
-more than that the pitcher's mix varied between last season's outings.
+After each outing, the season so far is split wherever the mix changed, by PELT's penalized likelihood:
+a change has to make the pitches more likely by more than PENALTY, once divided by the noise. The noise
+is how many times pure chance the pitcher's mix varied between last season's outings; taking pitches
+as independent finds changes in most seasons. Last season is the first stretch, so a season can be
+different from its first pitch.
 
-The alert is the HOLD-th straight pitch at LINE or more, from WINDOW pitches on. The mix since that
-change is then the earlier mix, last season no longer counts, and the search starts over, so a season
-can have more than one. It only ever uses the pitches so far. An alert says the mix is different now,
-not that the change will last or that the pitcher is better for it.
+The line is everything since the latest change against everything before it, or without one the last
+WINDOW pitches. It is regressed for the pitches it is of, as if REGRESS more had shown no difference:
+a difference of 29% over 400 pitches, or 36% over 200, is 22.5%.
+
+The alert is the first outing with a change that ends at LINE or more, from WINDOW pitches on. The mix
+since that change is then the earlier mix, last season no longer counts, and the search starts over, so
+a season can have more than one. It only ever uses the pitches so far. An alert says the mix is
+different now, not that the change will last or that the pitcher is better for it.
 
 The line as drawn leaves out what the search only touched on: a possible change that came and went
 within BLIP pitches, unless it set off the alert, and a line since the last alert of under DRAWN.
@@ -49,11 +53,11 @@ SKIP = ["PO", "EP", "FA", "UN", "IN", "AB"]  # pitchouts, eephuses, position pla
 SHAPE = ["release_speed", "hb", "ivb"]
 APART = np.array([2.0, 3.0, 3.0])  # mph and inches that count as one apart
 NEAR, FAR = 1.0, 1.7
-BREAK, WINDOW, RESET = 2.3, 200, 0.25
-RECENT = 600  # pitches before a change that never reached the alert is let go
+WINDOW = 200
 PRIOR = 200  # pitches last season's mix counts for
 LEAST = 100  # pitches to judge a mix by
-LINE, HOLD = 0.275, 75
+PENALTY = 50  # what a change must add to the log-likelihood, doubled and over the noise, to be one
+LINE, REGRESS = 0.225, 120  # the alert's difference, and the pitches of no difference it is regressed by
 BLIP, DRAWN = 50, 100
 LEAGUE_NOISE, SHRINK = 1.6, 10  # times pure chance, and the outings it counts for
 STARTER = 50  # pitches an outing
@@ -192,73 +196,71 @@ def noise(last: Season | None) -> float:
     return (chi * len(n) + LEAGUE_NOISE * SHRINK) / (len(n) + SHRINK)
 
 
-def splits(count: np.ndarray, looks: np.ndarray, t: np.ndarray, was: np.ndarray, spread: float) -> Mix:
-    """Usage since each outing start ``t``, at each look, against the mix before it, ``was``.
+def splits(now: Season, last: Season | None, spread: float, penalty: float = PENALTY) -> np.ndarray:
+    """After each outing, the pitches before the latest change in the best split of the season so far.
 
-    Returns the difference, before any credit for shape, and how many times its noise that is. Both
-    are looks x starts, and 0 with fewer than LEAST pitches since.
+    -1 is no change, and 0 a change from last season. The split is PELT's: the one whose stretches,
+    LEAST pitches or more, are the likeliest once each change has cost ``penalty``. Seasons are short
+    enough to try every split, so nothing is pruned.
     """
-    since, size = looks[:, None] - t, was.sum(1)
-    ok = since >= LEAST
-    since = np.where(ok, since, 1)
-    gap = np.zeros(ok.shape)
-    for k in np.flatnonzero((count[-1] > 0) | (was > 0).any(0)):
-        gap += np.abs((count[looks, k][:, None] - count[t, k]) / since - was[:, k] / size)
-    gap = np.where(ok, gap / 2, 0)
-    return gap, gap / np.sqrt(spread * (1 / size + 1 / since))
+    count = now.running()[0][now.ends] / spread
+    size, first = now.ends.astype(float), 0
+    if last is not None:  # one stretch before the season
+        count, size, first = np.vstack([0 * count[0], count + last.part()[0] / spread]), np.append(-np.inf, size), 1
+    cost, back = np.full(len(count), np.inf), np.zeros(len(count), int)
+    cost[0], out = 0, np.full(len(count), -1)
+    for j in range(1, len(count)):
+        i = np.flatnonzero(size[j] - size[:j] >= LEAST)
+        if not len(i):
+            continue
+        n = count[j] - count[i]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            fit = np.where(n > 0, n * np.log(n / n.sum(1, keepdims=True)), 0).sum(1)
+        total = cost[i] + penalty * (i > 0) - 2 * fit
+        cost[j], back[j] = total.min(), i[total.argmin()]
+        if back[j] > 0:
+            out[j] = now.ends[back[j] - first]
+    return out[first:]
 
 
 # ---- the line -------------------------------------------------------------------------------
-def search(now: Season, last: Season | None, spread: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def search(
+    now: Season, last: Season | None, spread: float, penalty: float = PENALTY
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """After each pitch, before any alert: the difference, the pitches before the change it is measured
     from (-1 if it is only the last WINDOW pitches), and what it is for the last WINDOW either way."""
     count, shape = now.running()
     looks = np.arange(1, now.n + 1)
-    out, starts = np.full(now.n, np.nan), np.full(now.n, -1)
     prior, held = 0, (np.zeros(count.shape[1]), np.zeros(shape.shape[1:]))
     if last is not None:
         prior = min(PRIOR, last.n)
         held = tuple(prior * z / last.n for z in last.part())
 
-    t = now.ends[:-1]
-    t = t[t + prior >= WINDOW]
-    if len(t):
-        gap, z = splits(count, looks, t, count[t] + held[0], spread)
-        since = looks[:, None] - t
-        i, j = np.nonzero((gap >= RESET) & (since <= RECENT) & ((z > BREAK) | (since >= WINDOW)))
-        if len(i):
-            e, a, z = looks[i], t[j], z[i, j]
-            mix = moved((count[e] - count[a], shape[e] - shape[a]), (count[a] + held[0], shape[a] + held[1]))
-            i, a, z, mix = (v[mix >= RESET] for v in (i, a, z, mix))
-            for rows in np.split(np.arange(len(i)), np.flatnonzero(np.diff(i)) + 1):
-                if len(rows):  # stay with the last pitch's start while it still holds
-                    look = i[rows[0]]
-                    same = rows[a[rows] == starts[look - 1]] if look else rows[:0]
-                    best = same[0] if len(same) else rows[z[rows].argmax()]
-                    out[look], starts[look] = mix[best], a[best]
+    def gap(e: np.ndarray, a: np.ndarray) -> np.ndarray:
+        since = (count[e] - count[a], shape[e] - shape[a])
+        return moved(since, (count[a] + held[0], shape[a] + held[1])) * (e - a) / (e - a + REGRESS)
+
+    # an outing goes by the split before it, until it is over
+    found = splits(now, last, spread, penalty)
+    starts = np.repeat(found[:-1], np.diff(now.ends))
+    starts[now.ends[1:] - 1] = found[1:]
+    starts[starts + prior < LEAST] = -1
 
     a = np.maximum(looks - WINDOW, 0)
     ok, lately = (a + prior >= WINDOW) & (looks >= LEAST), np.full(now.n, np.nan)
     if ok.any():
-        e, a = looks[ok], a[ok]
-        lately[ok] = moved((count[e] - count[a], shape[e] - shape[a]), (count[a] + held[0], shape[a] + held[1]))
-    return np.where(starts < 0, lately, out), starts, lately
+        lately[ok] = gap(looks[ok], a[ok])
+    out, split = lately.copy(), starts >= 0
+    if split.any():
+        out[split] = gap(looks[split], starts[split])
+    return out, starts, lately
 
 
-def alert(mix: np.ndarray, line: float = LINE, hold: int = HOLD, after: int = 0) -> int | None:
-    """The pitch (from 1) that sets off the alert, from a run that began ``after`` that many."""
-    over = (np.nan_to_num(mix) >= line) & (np.arange(1, len(mix) + 1) >= max(WINDOW, after + 1))
-    edge = np.diff(np.concatenate([[0], over.astype(int), [0]]))
-    first, end = np.flatnonzero(edge == 1), np.flatnonzero(edge == -1)
-    held = first[end - first >= hold]
-    return int(held[0]) + hold if len(held) else None
-
-
-def began(now: Season, starts: np.ndarray, hit: int) -> int:
-    """Pitches thrown before the change that set off the alert at pitch ``hit``."""
-    if starts[hit - 1] >= 0:
-        return int(starts[hit - 1])
-    return int(now.ends[np.searchsorted(now.ends, hit - WINDOW, side="right") - 1])
+def alert(now: Season, mix: np.ndarray, starts: np.ndarray, line: float = LINE, after: int = 0) -> int | None:
+    """The pitch (from 1) that sets off the alert: the last of the first outing, past ``after``, to do so."""
+    ends = now.ends[1:]
+    hits = ends[(ends >= WINDOW) & (ends > after) & (starts[ends - 1] >= 0) & (mix[ends - 1] >= line)]
+    return int(hits[0]) if len(hits) else None
 
 
 def steady(mix: np.ndarray, starts: np.ndarray, lately: np.ndarray, hit: int | None) -> np.ndarray:
@@ -266,7 +268,7 @@ def steady(mix: np.ndarray, starts: np.ndarray, lately: np.ndarray, hit: int | N
     mix = mix.copy()
     edge = np.diff(np.concatenate([[0], (starts >= 0).astype(int), [0]]))
     for a, b in zip(np.flatnonzero(edge == 1), np.flatnonzero(edge == -1)):
-        if b - a < BLIP and not (hit and a < hit and b > hit - HOLD):
+        if b - a < BLIP and not (hit and a < hit <= b):
             mix[a:b] = lately[a:b]
     return mix
 
@@ -277,13 +279,13 @@ def track(now: Season, last: Season | None) -> tuple[np.ndarray, list[tuple[int,
     season, start, done = now, 0, 0
     while True:
         mix, starts, lately = search(season, None if found else last, spread)
-        hit = alert(mix, after=done - start)
+        hit = alert(season, mix, starts, after=done - start)
         drawn = steady(mix, starts, lately, hit)[done - start : hit]
         if hit or not found or (~np.isnan(drawn)).sum() >= DRAWN:
             line[done : done + len(drawn)] = drawn
         if hit is None:
             return line, found
-        start, done = start + began(season, starts, hit), start + hit
+        start, done = start + int(starts[hit - 1]), start + hit
         found.append((done, start))
         season = now.since(start)
 
@@ -316,7 +318,7 @@ def alerts(book: dict[tuple[int, int], Season], year: int, least: int) -> pd.Dat
         if y != year or now.n < least:
             continue
         last = before(book, now)
-        line, found = track(now, last)
+        _, found = track(now, last)
         mixes = phases(now, last, found) if found else []
         for i, (hit, start) in enumerate(found):
             at = now.outing(hit)
@@ -325,7 +327,7 @@ def alerts(book: dict[tuple[int, int], Season], year: int, least: int) -> pd.Dat
                 "Change": i + 1, "Alert Date": now.dates[at].date(), "Outing": at + 1, "Pitches Thrown": hit,
                 "Changed From": f"{year - 1}" if not i and earlier(now, last, start) else f"Earlier in {year}",
                 "Change Began": now.dates[now.outing(start + 1)].date(),
-                "Difference at Alert (%)": round(100 * line[hit - 1], 1),
+                "Difference at Alert (%)": round(100 * moved(now.part(start, hit), mixes[i])[0], 1),
                 "Difference Since (%)": round(100 * moved(mixes[i + 1], mixes[i])[0], 1),
                 "Biggest Changes, Before to Alert": changes(now.part(start, hit), mixes[i]),
             })  # fmt: skip
@@ -341,8 +343,9 @@ def validate(book: dict[tuple[int, int], Season], least: int) -> pd.DataFrame:
             pitches last season), or from the mix before some outing through the end (400 or more
             pitches on each side)
     midseason: the same, of the second kind only
+    shuffled: pitchers with an alert when their outings are in random order, without a last season
     """
-    runs, first = [], min(y for _, y in book)
+    rng, runs, first = np.random.default_rng(0), [], min(y for _, y in book)
     for (_, year), now in book.items():
         if year == first or now.n < least:
             continue
@@ -350,22 +353,25 @@ def validate(book: dict[tuple[int, int], Season], least: int) -> pd.DataFrame:
         opened = last is not None and last.n >= 500 and moved(now.part(), last.part())[0] >= 0.25
         sides = [t for t in now.ends if t >= 400 and now.n - t >= 400]
         during = any(moved(now.part(t), now.part(0, t))[0] >= 0.25 for t in sides)
-        runs.append((now, last, *search(now, last, noise(last))[:2], opened or during, during))
+        runs.append((now, last, now.since(0, rng.permutation(len(now.dates))), opened or during, during))
+    real, during = (np.array([r[i] for r in runs]) for i in (3, 4))
     rows = []
-    for line in (0.25, 0.275, 0.30):
-        for hold in (50, 75, 100):
+    for penalty in (30, 50, 80):
+        lines = [search(now, last, noise(last), penalty)[:2] for now, last, *_ in runs]
+        mixed = [search(r[2], None, LEAGUE_NOISE, penalty)[:2] for r in runs]
+        for line in (0.20, 0.225, 0.25):
             hits, after = [], []
-            for now, last, mix, starts, _, _ in runs:
-                hits.append(hit := alert(mix, line, hold))
+            for (now, last, *_), (mix, starts) in zip(runs, lines):
+                hits.append(hit := alert(now, mix, starts, line))
                 if hit is not None and now.n - hit >= WINDOW:
-                    start = began(now, starts, hit)
+                    start = int(starts[hit - 1])
                     then = earlier(now, last, start)
                     after.append(moved(now.part(hit), then.part() if then else now.part(0, start))[0])
             got = np.array([hit is not None for hit in hits])
-            real, during = (np.array([r[i] for r in runs]) for i in (4, 5))
-            rows.append({"line": line, "pitches": hold, "pitchers": len(runs), "alerts": got.sum(),
+            rows.append({"penalty": penalty, "line": line, "pitchers": len(runs), "alerts": got.sum(),
                          "lasted": np.mean(np.array(after) >= 0.20), "caught": got[real].mean(),
-                         "midseason": got[during].mean()})  # fmt: skip
+                         "midseason": got[during].mean(),
+                         "shuffled": np.mean([alert(r[2], *m, line) is not None for r, m in zip(runs, mixed)])})  # fmt: skip
     return pd.DataFrame(rows)
 
 
@@ -390,8 +396,10 @@ def validate_later(book: dict[tuple[int, int], Season], least: int, shuffles: in
             after = moved(now.part(found[1][0]), now.part(start, found[1][1]))[0]
         sides = [t for t in rest.ends if t >= 300 and rest.n - t >= 300]
         real = any(moved(rest.part(t), rest.part(0, t))[0] >= 0.25 for t in sides)
-        mixed = [alert(search(now.since(start, rng.permutation(len(rest.dates))), None, spread)[0], after=done - start)
-                 for _ in range(shuffles)]  # fmt: skip
+        mixed = []
+        for _ in range(shuffles):
+            order = now.since(start, rng.permutation(len(rest.dates)))
+            mixed.append(alert(order, *search(order, None, spread)[:2], after=done - start))
         runs.append((len(found) > 1, after, real, np.mean([hit is not None for hit in mixed])))
     again, after, real, shuffled = (np.array(v) for v in zip(*runs))
     return pd.DataFrame([{"pitchers": len(runs), "alerted again": again.sum(), "rate": again.mean(),

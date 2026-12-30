@@ -255,57 +255,70 @@ python pitch_mix_charts.py statfast_2025.parquet statfast_2026.parquet --pitcher
 python pitch_mix.py statfast_2023.parquet ... statfast_2026.parquet --validate
 ```
 
-![Antonio Senzatela's % difference from their earlier mix by pitch, with alerts on May 3 and August 27, 2026](assets/example_mix.png)
+![Antonio Senzatela's % difference from their earlier mix by pitch, with alerts on April 19 and August 27, 2026](assets/example_mix.png)
 
 **The difference** is the share of a pitcher's pitches that went to a different pitch type. A pitch that
 kept its velocity and movement but changed its label doesn't count, and one that is close counts in part.
 
 **The earlier mix** is everything the pitcher threw before in the season, with last season counted as the
-first 200 pitches of it: most of the comparison in April, a quarter of it by pitch 600. Pitchers with
-fewer than 100 pitches last season have only their own, so their line starts around pitch 300 to 400.
+first 200 pitches of it. Pitchers with fewer than 100 pitches last season have only their own, so their
+line starts around pitch 300 to 400.
 
-**The line** is the last 200 pitches against everything before them. Once a change may have begun, it is
-everything since that outing against everything before it. It only uses the pitches so far.
+**Finding a change.** After each outing, the season so far is split wherever the mix changed, by PELT's
+penalized likelihood (Killick et al., 2012). A change has to make the pitches enough more likely to be
+worth adding, allowing for how much the pitcher's mix varies between outings anyway. Last season is the
+first stretch, so a season can be different from its first pitch.
 
-**The alert** is the 75th straight pitch at 27.5% or more, from pitch 200 on. It needs no scoring, only
-pitch types, `release_speed`, `hb`, `ivb` and the pitches' order.
+**The line** is everything since the latest change against everything before it, or without one the last 200
+pitches. It is regressed for sample size, as if 120 more pitches had shown no difference: 36% over 200
+pitches, or 29% over 400, is 22.5%. It only uses the pitches so far.
+
+**The alert** is the first outing with a change that ends at 22.5% or more, from pitch 200 on. It needs no
+scoring, only pitch types, `release_speed`, `hb`, `ivb` and the pitches' order.
 
 **After an alert** the mix since the change is the earlier mix, last season no longer counts, and the
-search starts over. The alert list has a row for each change, and *Difference Since* is the whole mix from
-one change to the next against the one before it.
+search starts over. The alert list has a row for each change. Its differences are not regressed, so they are
+higher than the chart's, and *Difference Since* is the whole mix from one change to the next against the one
+before it.
 
-On 1,420 pitcher-seasons, 2024-26, of 500 or more pitches, a pitcher's first alert (`--validate`):
+On 2,856 pitcher-seasons, 2021-26, of 500 or more pitches, a pitcher's first alert (`--validate`):
 
-| rule | alerts | lasted | caught | caught, midseason |
-|---|---|---|---|---|
-| 25%, 75 pitches | 294 | .74 | .91 | .96 |
-| 25%, 100 pitches | 269 | .72 | .90 | .96 |
-| 27.5%, 50 pitches | 221 | .79 | .81 | .90 |
-| **27.5%, 75 pitches** | 195 | .83 | .78 | .90 |
-| 27.5%, 100 pitches | 174 | .85 | .76 | .85 |
-| 30%, 50 pitches | 144 | .85 | .60 | .69 |
-| 30%, 75 pitches | 126 | .88 | .56 | .62 |
+| penalty | line | alerts | lasted | caught | caught, midseason | shuffled |
+|---|---|---|---|---|---|---|
+| 30 | 22.5% | 401 | .90 | .86 | .83 | .012 |
+| 50 | 20% | 550 | .84 | .95 | .93 | .017 |
+| **50** | **22.5%** | 388 | .90 | .88 | .80 | .007 |
+| 50 | 25% | 282 | .95 | .71 | .67 | .004 |
+| 80 | 22.5% | 338 | .92 | .83 | .75 | .005 |
 
 *Lasted*: over the rest of the season, where 200 or more pitches were left, the mix was 20% or more from
 the one before the change. *Caught*: of the pitchers 25% or more from last season's mix over the season,
 or from their own earlier mix from some outing through the end. *Midseason* is the second kind only.
+*Shuffled*: pitchers with an alert when their outings are in random order.
 
-A second alert is uncommon. Of the 166 pitcher-seasons with 500 or more pitches after the first change
-began, 23 (14%) had one, against 2% with those outings in random order. 15 of the 19 that could be checked
-lasted, and 14 of 20 real second changes were caught. Those are small samples.
+The settings were picked on 2024-25. On the 1,905 pitcher-seasons of 2021-23 and 2026, against the rule
+before this one (75 straight pitches at 27.5%) and Bayesian online change point detection:
+
+| rule | alerts | lasted | caught | shuffled |
+|---|---|---|---|---|
+| **this one** | 266 | .89 | .88 | .009 |
+| Bayesian online detection | 256 | .90 | .83 | .013 |
+| the one before | 267 | .81 | .73 | .024 |
+
+A second alert is uncommon. Of the 351 pitcher-seasons with 500 or more pitches after the first change
+began, 27 (8%) had one, against 1% with those outings in random order. 16 of the 20 that could be checked
+lasted, and 21 of 36 real second changes were caught. Those are small samples.
 
 * **An alert means the mix is different now**, not that the change will last or that it helps.
-* **The rule was picked on 2024-25**, where .85 lasted and .82 were caught. 2026 was weaker: 65 alerts, .79
-  lasted, .70 caught.
-* **Changes from last season that build slowly or stay near the line can be missed.** Last season is only
-  there for the start of the year, and a possible change that hasn't set off the alert in 600 pitches is
-  let go. The line can drop when that happens.
-* **A second alert takes about 375 pitches** from the start of the change before it, so late changes are
-  missed.
+* **Midseason changes of a moderate size take a while.** With 30% of pitches moved in a simulated season, the
+  alert took about 305 pitches, where the rule before took about 185. With 40% both took about 170.
+* **Second changes are missed more often** than first ones, and more than the rule before missed them.
+* **The start is a good guess for a sudden change only.** It was the exact outing for 88% of simulated ones
+  that moved 30% of pitches, and for almost none that came in over 400 pitches.
 * `--min` sets the fewest pitches this season. The default, 200, is for use during a season. The rule was
   only tested on pitchers who reached 500.
 
-On the chart, the dashed line is the alert's 27.5%. The line starts over after each alert, once there are
+On the chart, the dashed line is the alert's 22.5%. The line starts over after each alert, once there are
 enough pitches of the new mix to compare with, and is not drawn if it would be under 100 pitches long. It
 also leaves out possible changes that came and went within 50 pitches. Neither affects the alerts.
 

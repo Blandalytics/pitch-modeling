@@ -87,7 +87,8 @@ def draw(now: pm.Season, last: pm.Season | None, out: Path) -> None:
     ax.set_xticks(marks, [f"{m:,}" for m in marks], color=SOFT, **font(400, 14))
     ax.set_xlabel("Pitches Thrown", color=SOFT, labelpad=8, **font(400, 14))
     ax.axhline(100 * pm.LINE, color=SOFT, lw=1.5, ls=(0, (6, 4)), zorder=1)
-    ax.plot(x, y, color=HEADER, lw=3, solid_capstyle="round", solid_joinstyle="round", zorder=4)
+    for part in np.split(np.arange(now.n), [hit for hit, _ in found]):  # it starts over at each alert
+        ax.plot(x[part], y[part], color=HEADER, lw=3, solid_capstyle="round", solid_joinstyle="round", zorder=4)
     behind = {"fc": BACKGROUND, "ec": "none", "pad": 1}
     for i, (hit, _) in enumerate(found):
         ax.plot([hit] * 2, [0, top], color=CHANGED, lw=3, alpha=0.8, zorder=2)
