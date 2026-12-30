@@ -71,7 +71,9 @@ def draw(now: pm.Season, last: pm.Season | None, out: Path) -> None:
 
     text(LEFT, 0.945, now.name, 700, 31, WHITE)
     text(LEFT, 0.89, f"Pitch Mix Change{'s' if len(found) > 1 else ''}, {now.year}", 500, 18, SUBHEADER)
-    text(LEFT, 0.795, "% Difference from Earlier Mix", 700, 16, WHITE)
+    # a later change is measured from an earlier one, so only a lone change is from last season's mix throughout
+    since = now.year - 1 if len(found) == 1 and pm.earlier(now, last, found[0][1]) else "Earlier"
+    text(LEFT, 0.795, f"% Difference from {since} Mix", 700, 16, WHITE)
 
     # ---- the line
     ax = fig.add_axes([LEFT + 0.032, 0.155, 0.595, 0.58], facecolor=BACKGROUND)

@@ -73,7 +73,9 @@ const MixChart = (() => {
         return [e, charted.map((t) => (100 * (run[t][e] - run[t][a]) + fill * (last ? last[t] : 0)) / (e - a + fill))];
       });
     }
-    return { ...rec, n, found, lines, mixes, names, head, whole, moves, listed, charted, rolling, types, ends, date, outing };
+    // a later change in the season is measured from an earlier one, so only a lone change is from last season's mix throughout
+    const from = old && found.length === 1 ? year - 1 : "Earlier";
+    return { ...rec, n, from, found, lines, mixes, names, head, whole, moves, listed, charted, rolling, types, ends, date, outing };
   }
 
   // ---------- the drawing ----------
@@ -134,7 +136,7 @@ const MixChart = (() => {
     body += text("foot r", L.right, L.foot || H - 30, "Data: MLB Statcast");
 
     // the line
-    body += text("title", L.left, L.title, "% Difference from Earlier Mix");
+    body += text("title", L.left, L.title, `% Difference from ${d.from} Mix`);
     const [x0, y0, x1, y1] = L.plot, across = (pitch) => x0 + ((x1 - x0) * pitch) / end;
     // A change's label goes left of its mark when it would run off the right, or into the next one's; where that isn't free,
     // on the other side, or with a shorter date, or as a last resort over a mark and under the labels already there.

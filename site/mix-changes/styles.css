@@ -122,7 +122,6 @@ button.bar:focus-visible{outline:2px solid var(--brand-brand-cyan); outline-offs
   #table thead th:last-child{display:none}
   #table tbody tr[data-row] td:not(.moved){border-bottom:0; padding-bottom:2px}
   #table .moved{grid-column:1 / -1; padding-top:2px}
-  #table .moved span{display:inline-block; margin-right:14px; white-space:nowrap}
   #table tbody tr.on td.moved{box-shadow:inset 3px 0 0 var(--brand-brand-cyan)}
   #table td.none{grid-column:1 / -1}
   #swaps{--label:170px}
