@@ -154,7 +154,7 @@
   const COLUMNS = [
     { key: "name", label: "Pitcher", get: (r) => `${lastName(r.name)} ${plain(r.name)}`, low: true },
     { key: "date", label: "Flagged", get: (r) => `${r.season}${r.date}`, title: "The outing with enough evidence of a change" },
-    { key: "since", label: "Difference", get: (r) => r.since, cls: "n", title: "The mix since the change against the one before it" },
+    { key: "since", label: "Mix Moved", get: (r) => r.since, cls: "n", title: "The share of pitches that went to a different type, from the mix before the change to the mix since" },
   ];
   const table = $("table"), wrap = $("wrap");
   function listed() {
