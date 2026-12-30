@@ -1,7 +1,8 @@
 /* A pitcher-season's pitch mix chart, as one SVG: the difference line with a mark at each change, the usage table and the
    usage of the types that moved. It is pitch_mix_charts.py's, by the same rules, so the two always agree. A phone gets the
    same parts in one column, and a narrow one less room beside the text. No text is under 20 units, which is 12px once the
-   wide chart is 840px across, the tall one 360, or the narrow one 300. */
+   wide chart is 840px across, the tall one 360, or the narrow one 300. An image to share is the square one, which the page
+   itself never shows. */
 const MixChart = (() => {
   "use strict";
   // the Pitcher List Design System's pitch-* tokens; types it has none for take the nearest one's
@@ -78,6 +79,7 @@ const MixChart = (() => {
   // ---------- the drawing ----------
   const LAYOUTS = {
     wide: { W: 1400, H: 800, left: 45, right: 1355, name: [66, 43], sub: 107, title: 164, plot: [90, 212, 923, 676], table: [987, 164], logo: [1075, 32, 280], foot: 772, columns: [1190, 1270, 1355], row: 36.5 },
+    square: { W: 1000, H: 1000, left: 40, right: 960, name: [70, 46], sub: 112, title: 170, plot: [92, 200, 960, 528], table: [40, 648], logo: [690, 34, 270], foot: 972, columns: [298, 380, 474], from: 238, row: 34, room: 232, usage: [592, 671, 960, 872] },
     tall: { W: 600, left: 22, right: 578, name: [50, 38], sub: 86, title: 140, plot: [72, 172, 578, 480], table: [22, 604], columns: [370, 470, 578], from: 270, row: 38 },
     narrow: { W: 500, left: 16, right: 484, name: [50, 36], sub: 86, title: 140, plot: [68, 172, 484, 480], table: [16, 604], columns: [290, 380, 484], from: 236, row: 38 },
   };
@@ -117,12 +119,12 @@ const MixChart = (() => {
   }
 
   function svg(d, { layout = "wide", logo = "", more = "", line = 22.5 } = {}) {
-    const L = LAYOUTS[layout], tall = layout !== "wide", end = d.n * 1.015;
+    const L = LAYOUTS[layout], tall = !L.H, end = d.n * 1.015;
     const several = d.mixes.length > 2, [tx, ty] = L.table, row0 = ty + 80;
-    const row = tall ? L.row : Math.min(L.row, 256 / Math.max(1, d.listed.length - 1)); // closer together past eight types
+    const row = tall ? L.row : Math.min(L.row, (L.room || 256) / Math.max(1, d.listed.length - 1)); // closer together past eight types
     const listEnd = row0 + row * (d.listed.length - 1);
     // the usage chart takes what the table leaves of the wide one, and has a height of its own in the tall one
-    const small = d.charted.length ? [tx + 50, listEnd + 66, L.right, tall ? listEnd + 316 : L.plot[3]] : null;
+    const small = d.charted.length ? L.usage || [tx + 50, listEnd + 66, L.right, tall ? listEnd + 316 : L.plot[3]] : null;
     const H = L.H || (small ? small[3] + 146 : listEnd + 100);
     let body = `<rect class="ground" width="${L.W}" height="${H}"/>`;
     body += text("name", L.left, L.name[0], d.name, ` style="font-size:${L.name[1]}px"`);
@@ -140,7 +142,7 @@ const MixChart = (() => {
     const labels = d.found.map((f, i) => {
       const x = across(f.hit), crowded = d.found[i + 1] && d.found[i + 1].hit - f.hit < 0.34 * end, left = f.hit > 0.75 * end || crowded;
       const spot = ([s, flip, down]) => { const wide = Math.max(98, s.length * 10.8) + 8, from = flip ? x - 9 - wide : x + 9, up = y0 - 2 + 54 * down; return [from, up, from + wide, up + 50]; };
-      const free = ([l, t, r, u], others) => l >= x0 && r <= (tall ? L.right : tx - 10) && !others.some((o) => l < o[2] && r > o[0] && t < o[3] && u > o[1]);
+      const free = ([l, t, r, u], others) => l >= x0 && r <= (tall || L.usage ? L.right : tx - 10) && !others.some((o) => l < o[2] && r > o[0] && t < o[3] && u > o[1]);
       const dates = [day(f.date), short(f.date)], both = [left, !left];
       const beside = dates.flatMap((s) => both.map((flip) => [s, flip, 0])), over = [0, 1, 2].flatMap((down) => both.map((flip) => [dates[1], flip, down]));
       const pick = beside.find((o) => free(spot(o), [...bars, ...placed])) || over.find((o) => free(spot(o), placed)) || beside[0];
@@ -166,7 +168,7 @@ const MixChart = (() => {
     // the table
     body += text("title", tx, ty, d.head);
     const from = L.from || L.columns[0];
-    const cols = d.mixes.length === 2 ? L.columns : d.mixes.map((_, i) => (d.mixes.length > 1 ? from + ((L.right - from) * i) / (d.mixes.length - 1) : L.right));
+    const cols = d.mixes.length === 2 ? L.columns : d.mixes.map((_, i) => (d.mixes.length > 1 ? from + ((L.columns[2] - from) * i) / (d.mixes.length - 1) : L.columns[2]));
     [...d.names, ...(d.mixes.length === 2 ? ["Change"] : [])].forEach((s, i) => { body += text("col r", cols[i], ty + 40, s); });
     d.listed.forEach((t, i) => {
       const y = row0 + row * i;
@@ -175,7 +177,7 @@ const MixChart = (() => {
         const big = d.whole.length === 1 || (several && j && Math.abs(d.moves[j - 1][t]) > MOVED);
         body += text(`${big ? "big" : "small"} r`, cols[j], y, `${m[t]}%`);
       });
-      if (d.mixes.length === 2) { const v = d.moves[0][t]; body += text("big r", L.right, y, v ? `${v > 0 ? "+" : "\u2212"}${Math.abs(v)}` : "0"); }
+      if (d.mixes.length === 2) { const v = d.moves[0][t]; body += text("big r", L.columns[2], y, v ? `${v > 0 ? "+" : "\u2212"}${Math.abs(v)}` : "0"); }
     });
 
     // rolling usage
@@ -183,7 +185,7 @@ const MixChart = (() => {
     if (small) {
       const high = Math.max(...d.rolling.flatMap((p) => p[1])), by = high > 30 ? 20 : 10, roof = by * Math.ceil((high + 1) / by);
       b = axes(small, end, roof, by, d.n, layout !== "tall" && marks(d.n).length > 5);
-      body += text("title", tx, small[1] - 23, "Significant Type Changes") + b.out;
+      body += text("title", small[0] - 52, small[1] - 23, "Significant Type Changes") + b.out;
       d.charted.forEach((t, i) => { body += `<path class="usage" style="stroke:${COLOR[d.types[t][0]]}" d="${path(d.rolling.map(([e, v]) => [b.X(e), b.Y(v[i])]))}"/>`; });
       d.found.forEach((f) => { body += `<line class="changed" x1="${near(b.X(f.hit))}" x2="${near(b.X(f.hit))}" y1="${near(small[1])}" y2="${near(small[3])}"/>`; });
     }
@@ -209,9 +211,9 @@ const MixChart = (() => {
     ]).catch((e) => { kept = null; throw e; });
     return kept;
   }
-  // a PNG of the wide chart, whichever one the page shows: 2800 by 1600
+  // a PNG of the square chart, whichever one the page shows: 2000 by 2000
   async function png(d, { logo, line }) {
-    const [more, mark] = await assets(logo), { W, H, markup } = svg(d, { logo: mark, more, line });
+    const [more, mark] = await assets(logo), { W, H, markup } = svg(d, { layout: "square", logo: mark, more, line });
     const url = URL.createObjectURL(new Blob([markup.replace("<svg ", `<svg width="${W}" height="${H}" `)], { type: "image/svg+xml;charset=utf-8" }));
     try {
       const img = new Image();
