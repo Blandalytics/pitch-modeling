@@ -719,6 +719,26 @@ squared-up ball comes out of it. With step 2 as it is, and next season's runs ov
 * The hitter's misses and squaring up over what their path and pitches say, on their other days that season: .493 (-.041
   to -.013). It follows a hitter's change in runs from season to season no better (.240 against .244).
 
+**Pulling small samples toward average**, tried on the finished model and not used. A hitter's Contact, Power and
+Bat-to-Ball are each multiplied by n / (n + k) before they are added, for n swings and k of 32, 7 and 153. Single swings
+do not change.
+
+| Correlation With the Other Season | Swing+ | Pulled Toward Average | Change (95% Interval) |
+|---|---|---|---|
+| 2023 and 2024, 25 swings | .242 | .296 | +.054 (-.018 to +.132) |
+| 2023 and 2024, 100 swings | .361 | .370 | +.009 (-.030 to +.044) |
+| 2023 and 2024, every swing | .443 | .434 | -.008 (-.018 to +.002) |
+| 2025 and 2026, 25 swings | .260 | .290 | +.030 (-.035 to +.091) |
+| 2025 and 2026, 100 swings | .386 | .369 | -.017 (-.051 to +.017) |
+| 2025 and 2026, every swing | **.454** | .434 | -.020 (-.028 to -.012) |
+
+The correlation is of a season's grade with the other season's outcomes, at their run values and over context, averaged
+over both directions. It is not the one in the tables above, which look only ahead and at observed runs. Every fit is on
+2023 and 2024 without the hitter. The k were measured on 2023 and 2024. The version, the score and what would count as
+a pass were written down before 2025 and 2026 were run, once, and it did not pass. Observed runs give the same answer.
+2025 and 2026 did help choose Swing+'s credit and its share for the other seasons, and are now used for this question
+too, so the next clean test of a new version is 2027.
+
 | step 1's share for the other seasons | 0% | 5% | 10% | **20%** | 35% | 50% | 75% |
 |---|---|---|---|---|---|---|---|
 | the grade with itself next season | .80 | .83 | .84 | **.85** | .86 | .86 | .84 |
