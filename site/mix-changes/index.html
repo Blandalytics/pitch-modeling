@@ -104,6 +104,7 @@
       <p><b>The earlier mix</b> is everything the pitcher threw before in the season. Last season counts as the first 200 pitches of it, so it matters most in April.</p>
       <p><b>Finding a change.</b> After each outing, the season so far is split wherever the mix changed, allowing for how much the pitcher's mix varies between outings anyway. The method is a standard one for finding change points, called PELT.</p>
       <p><b>The line</b> on the chart is everything since the latest change against everything before it, or the last 200 pitches when there isn't one. It is pulled toward zero when there are few pitches to go by.</p>
+      <p><b>The usage table</b> on the chart counts from when each change began, which is usually before its Changed mark. With more than one change, 1st is the mix from the first change until the second, and so on, in the order of the marks.</p>
       <p><b>Mix Moved</b> in the table is how much the mix changed in all: the difference between every pitch since the change, up to the next one or the end of the season, and the mix before it. It isn't pulled toward zero, so it is usually higher than the line.</p>
       <p><b>Changed</b> marks the first outing that ends with the line at the dashed cutoff, 22.5%, or higher. That is when there was enough evidence, not when the change began. After it, the new mix becomes the earlier one and the line starts over, so a season can have more than one.</p>
       <p><b>How well it does.</b> On seasons that weren't used to set it up, 89% of first changes lasted and 88% of real ones were caught. With outings in random order, under 1% of pitchers were flagged.</p>
@@ -116,7 +117,7 @@
 </main>
 <div class="plpd-tooltip tooltip" id="tip" role="tooltip" hidden></div>
 <script src="/shared/share-image.js?v=2"></script>
-<script src="chart.js?v=2"></script>
+<script src="chart.js?v=3"></script>
 <script src="app.js?v=3"></script>
 </body>
 </html>

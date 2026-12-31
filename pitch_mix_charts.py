@@ -33,6 +33,7 @@ MOVED = 10  # points a type's usage must move by, past this, to be charted
 SHOWN = 100  # pitches before the usage lines start, without a last season
 FEWEST = 2  # types charted
 LISTED = 3  # the least usage (%) that makes the table
+ORDER = {1: "1st", 2: "2nd", 3: "3rd"}  # the changes, as the table names them: its mixes start before the alerts' dates
 
 
 def font(weight: int, size: float) -> dict:
@@ -106,13 +107,12 @@ def draw(now: pm.Season, last: pm.Season | None, out: Path) -> None:
                         ha=side, va="top", zorder=z, bbox=behind, **font(weight, size))  # fmt: skip
 
     # ---- the table
-    began = [now.dates[now.outing(start + 1)] for _, start in found]
     old = last if not found else pm.earlier(now, last, found[0][1])
     if len(found) > 1:
         mixes, head = pm.phases(now, last, found), "Usage Since Each Change"
-        names = [str(now.year - 1) if old else "Before", *(f"{d.month}/{d.day}" for d in began)]
+        names = [str(now.year - 1) if old else "Before", *(ORDER.get(i, f"{i}th") for i in range(1, len(found) + 1))]
     elif found and not old:
-        mixes, head = pm.phases(now, last, found), f"Usage Before and Since {day(began[0])}"
+        mixes, head = pm.phases(now, last, found), "Usage Before and Since Change"
         names = ["Before", "Since"]
     elif old:
         mixes, head, names = [old.part(), now.part()], "Usage by Season", [str(now.year - 1), str(now.year)]
