@@ -322,8 +322,9 @@ On the chart, the dashed line is the alert's 22.5%. The line starts over after e
 enough pitches of the new mix to compare with, and is not drawn if it would be under 100 pitches long. It
 also leaves out possible changes that came and went within 50 pitches. Neither affects the alerts.
 
-The table is the usage before and since the change, or since each one if there are more, with moves of more
-than 10 points in bold. If there was no change, or the only one was there from the start, it is last season
+The table is the usage before and since the change, or since each one if there are more (1st, 2nd and so on,
+in the order of the marks), with moves of more than 10 points in bold. It counts from when each change began,
+usually before the date on its mark. If there was no change, or the only one was there from the start, it is last season
 against this one. Under it are the types that moved by more than 10 points, or the two that moved the most
 if fewer did, over the last 200 pitches. Last season fills those until there are 200.
 

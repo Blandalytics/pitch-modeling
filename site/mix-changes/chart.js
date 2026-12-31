@@ -9,6 +9,7 @@ const MixChart = (() => {
   const COLOR = { FF: "#ff839b", SI: "#ffc277", FC: "#c59c9c", SL: "#ce66ff", ST: "#ffaaf7", CU: "#2a98ff", KC: "#2a98ff", CS: "#2a98ff",
     SV: "#2a98ff", CH: "#6de95d", FS: "#83d6ff", FO: "#78e0ae", SC: "#90c890", KN: "#a0a0a0", "": "#a0a0a0" };
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const ORDER = ["1st", "2nd", "3rd"]; // the changes, as the table names them: its mixes start before the marks' dates
   const LEAST = 100, WINDOW = 200;   // pitch_mix.py's: pitches to judge a mix by, and of the rolling usage
   const MOVED = 10, FEWEST = 2, LISTED = 3; // pitch_mix_charts.py's: points moved to be charted, types charted at least, and usage to be listed
 
@@ -30,7 +31,7 @@ const MixChart = (() => {
     rec.outings.reduce((sum, x) => (ends.push(sum + x), sum + x), 0);
     const outing = (pitch) => ends.findIndex((e) => e >= pitch), date = (g) => rec.dates.slice(4 * g, 4 * g + 4);
     const all = rec.last && rec.last.reduce((a, b) => a + b, 0), last = rec.last && rec.last.map((v) => (100 * v) / all);
-    const found = rec.found.map(([hit, start, at]) => ({ hit, start, at: at / 10, date: date(outing(hit)), began: date(outing(start + 1)) }));
+    const found = rec.found.map(([hit, start, at]) => ({ hit, start, at: at / 10, date: date(outing(hit)) }));
 
     // the line, a run of [pitch, difference] between the marks and the gaps
     const lines = [];
@@ -51,8 +52,8 @@ const MixChart = (() => {
     if (found.length > 1 || (found.length && !old)) {
       const at = found.map((f) => f.start);
       mixes = [old ? last : usage(0, at[0]), ...at.map((a, i) => usage(a, at[i + 1] ?? n))];
-      names = found.length > 1 ? [old ? String(year - 1) : "Before", ...found.map((f) => short(f.began))] : ["Before", "Since"];
-      head = found.length > 1 ? "Usage Since Each Change" : `Usage Before and Since ${day(found[0].began)}`;
+      names = found.length > 1 ? [old ? String(year - 1) : "Before", ...found.map((_, i) => ORDER[i] || `${i + 1}th`)] : ["Before", "Since"];
+      head = found.length > 1 ? "Usage Since Each Change" : "Usage Before and Since Change";
     } else if (old) [mixes, names, head] = [[last, usage(0, n)], [String(year - 1), String(year)], "Usage by Season"];
     else [mixes, names, head] = [[usage(0, n)], ["Usage"], `Usage in ${year}`];
     const whole = mixes.map((m) => m.map(Math.round)), moves = whole.slice(1).map((m, i) => m.map((v, t) => v - whole[i][t]));
