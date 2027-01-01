@@ -7,3 +7,4 @@ __pycache__/
 .ruff_cache/
 charts/
 site/swing-grades/data/
+/work/

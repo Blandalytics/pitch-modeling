@@ -53,6 +53,32 @@ python sequencing/playbook.py data 2023 2024 2025 2026
 
 Fitting takes about 9 minutes for two seasons and valuing a season about 20, on 3 cores with 7 GB of memory.
 
+## Pitcher Plans
+
+`plans/` turns the model into a plan for each pitcher with 700 or more rated pitches in 2026: what to throw at each count and after each last
+pitch and result, and where to aim it. The value of a call is PLV for his own pitch at that count, pulled toward the league by how few he has
+thrown, plus what the last pitch and its result add to it.
+
+```bash
+export SEQ_DATA=data SEQ_WORK=work SEQ_FIT=fit_2325.pkl
+python sequencing/plans/rate.py 0 1                  # PLV at all 12 counts, and swing timing; or parts side by side: 0 4, 1 4, 2 4, 3 4
+for i in 0 1 2 3 4; do python sequencing/plans/swaps.py $i 5 0; python sequencing/plans/swaps.py $i 5 1; done
+python sequencing/plans/targets.py data
+python sequencing/plans/targets_rule.py page         # fits a stand-in for PLV the first time
+python sequencing/plans/build.py work/page           # the plans, as JSON for a page to load
+python sequencing/plans/check.py                     # reads every line of every plan back against the pitches
+python sequencing/plans/test_calls.py
+```
+
+About 30 minutes in all on 4 cores.
+
+- **The calls hold up.** With values made from half of a pitcher's games and read on the other half, against his own average at that count, the
+  top quarter of calls saved 0.54 ± 0.05 runs per 100 pitches and the bottom quarter cost 0.55 ± 0.05 (372 pitchers). First-pitch gaps came in
+  at about half their size, so the plans halve them.
+- **The aim is one rule for everyone:** before two strikes, up to 3 inches closer to the middle of the zone. Custom targets did no better.
+  [TARGETS.md](plans/TARGETS.md) has the tests.
+- **The plans do not know the hitter,** and one season is too little to prove any one pitcher's plan.
+
 ## Caveats
 
 - PLV was trained on 2023 to 2026, so 2026 is new to the sequencing model but not to PLV. Rebuilding PLV's view of 2025 without each pitch's
