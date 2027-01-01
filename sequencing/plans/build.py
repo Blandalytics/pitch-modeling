@@ -32,6 +32,20 @@ CAP = 0.10  # no pitch moves more than 10 points at any count
 FEW = 40  # pitches needed before a count stands on its own
 EPS = 1e-9
 GROUPS = ("first", "early", "two", "full")
+HEAD = {"first": "First Pitch", "early": "Before Two Strikes", "two": "0-2, 1-2 or 2-2", "full": "Full Count"}
+TOGETHER = {  # for groups of counts with the same answer
+    ("first", "early"): "Any Count Before Two Strikes",
+    ("first", "two"): "First Pitch and 0-2, 1-2 or 2-2",
+    ("first", "full"): "First Pitch and Full Count",
+    ("early", "two"): "Every Count but 0-0 and 3-2",
+    ("early", "full"): "Before Two Strikes and Full Count",
+    ("two", "full"): "Any Two-Strike Count",
+    ("first", "early", "two"): "Every Count but 3-2",
+    ("first", "early", "full"): "Every Count but 0-2, 1-2 and 2-2",
+    ("first", "two", "full"): "First Pitch and Any Two-Strike Count",
+    ("early", "two", "full"): "After the First Pitch",
+    GROUPS: "Every Count",
+}
 BEHIND = {(2, 0), (3, 0), (3, 1)}
 COUNTS = [(b, k) for b in range(4) for k in range(3)]
 TOOK, SWUNG = {"ball": "a ball", "called": "a called strike"}, {"late": "late", "on": "on time", "early": "early"}
@@ -116,25 +130,34 @@ def leaders(V, ok, w):
 
 
 def first_pitch(T, v, ok, mix):
+    """The row, what to keep of it when it's merged with another, the pitches it names, and every pitch in the tie."""
     x = np.where(ok, v, -np.inf)
     r = [i for i in np.argsort(-x) if np.isfinite(x[i])]
     tied = [i for i in r if x[i] > x.max() - TIE + EPS]
+    more = [low(T[i]) for i in tied[3:]]
+    more = f"{', '.join(more[:-1]) + ' and ' if more[1:] else ''}{more[-1]}" if more else ""
+    top, move, one = tied[:3], moves(*mix, T, tied), len(tied) == 4
     if len(r) == 1:
-        what, why = NAME[T[r[0]]], "It's the only pitch thrown enough here to rate."
+        why = "It's the only pitch thrown enough here to rate."
     elif len(tied) == 1:
-        what = NAME[T[r[0]]]
         why = f"It rates {x[r[0]] - x[r[1]]:.2f} runs per 100 pitches better than the {low(T[r[1]])}, the next choice."
     elif len(tied) == len(r) and len(r) > 2:
-        what, many = "No Clear Favorite", ["three", "four", "five", "six", "seven", "eight"][len(r) - 3]
+        top, many = [], ["three", "four", "five", "six", "seven", "eight"][len(r) - 3]
         why = f"All {many} regular first pitches rate within 0.3 runs per 100 pitches of the best."
     else:
-        what, more = either([T[i] for i in tied[:3]]), [low(T[i]) for i in tied[3:]]
-        why = "These rate within 0.3 runs per 100 pitches of "
-        if not more:
-            why += "each other."
-        else:
-            why += f"the best, and so do{'es' if len(more) == 1 else ''} the {', '.join(more[:-1]) + ' and ' if more[1:] else ''}{more[-1]}."
-    return ["First Pitch", "", what, f"{why} {moves(*mix, T, tied)}".strip()], [T[i] for i in tied]
+        why = "These rate within 0.3 runs per 100 pitches of " + (f"the best, and so do{'es' * one} the {more}." if more else "each other.")
+    keep = [f"On the first pitch, the {more} rate{'s' * one} about as well."] if more else []
+    if move:
+        keep.append(f"{move[:-1]} there." if more else f"On the first pitch, t{move[1:]}")
+    what = either([T[i] for i in top]) if top else "No Clear Favorite"
+    return [HEAD["first"], "", what, f"{why} {move}".strip()], keep, top, [T[i] for i in tied]
+
+
+def best_choice(close, top, where="these spots"):
+    share = pct(min(close[i] for i in top))
+    return (
+        "Each is" if len(top) > 1 else "It's"
+    ) + f" the best choice, or close to it, in {'at least ' if len(top) > 1 else ''}{share}% of {where}."
 
 
 def after_last(T, V, ok, w, l, r, heads, anywhere):
@@ -199,59 +222,82 @@ def exceptions(T, es, usual):
     return " ".join(f"After a {' or '.join(a)}, {said}." for (said, _), a in lasts.items())
 
 
+def own_rows(T, top, named):
+    """Rows for last pitches that call for a pitch the main row doesn't name."""
+    rows = []
+    for b in dict.fromkeys(e["best"] for e in named if e["best"] not in top):
+        es = [e for e in named if e["best"] == b]
+        lasts, said = [e["last"] for e in es], [reactions(T, e["last"], e["other"]) for e in es]
+        if not any(said):
+            why = f"It rates {'at least ' if len(es) > 1 else ''}{min(e['better'] for e in es):.2f} runs per 100 better there than "
+            why += f"the {low(T[top[0]])}." if len(top) == 1 else "those."
+        elif len(set(said)) == 1:
+            why = said[0]
+        else:
+            why = exceptions(T, [e for e in es if e["other"]], False)
+        rows.append([HEAD["two"], f"After a {either(lasts)}", NAME[T[b]] + (" Again" if lasts == [T[b]] else ""), why])
+    return rows
+
+
 def card(side, T, q, first, anywhere, full_n):
-    """The rows for one side, and a title that agrees with them.
+    """The rows for one side, and a title that agrees with them. Groups of counts with the same answer share a row.
 
     q         his spots after a first pitch: part, V (value of each pitch), ok (thrown enough there), n, l and r (last pitch and result)
-    first     values, eligibility and (mix now, mix in the plan) for the first pitch
+    first     values, eligibility, (mix now, mix in the plan) and the number of first pitches
     anywhere  (part, last pitch, last result) -> values at each count it could come up in
     full_n    how many of each pitch he threw in full counts
     """
-    row, info = first_pitch(T, *first)
-    rows, info = [row], {"first": info}
-    who = "lefties" if side == "L" else "righties"
-    for name, head in (("early", "Before Two Strikes"), ("two", "0-2, 1-2 or 2-2"), ("full", "Full Count")):
+    v, ok, mix, n = first
+    row, keep, top, tied = first_pitch(T, v, ok, mix)
+    info, who = {"first": tied}, "lefties" if side == "L" else "righties"
+    # keep: what a merged row still has to say about these counts. extra: the rows that follow. join: may share a row
+    groups = [dict(part="first", row=row, keep=keep, top=top, join=bool(top), extra=[], V=v[None], ok=ok[None], w=np.array([float(n)]))]
+    for name in GROUPS[1:]:
         m = q["part"] == name
         if not m.any():
             continue
         V, ok, w, l, r = q["V"][m], q["ok"][m], q["n"][m].astype(float), q["l"][m], q["r"][m]
         close, _, top, clear = leaders(V, ok, w)
-        what, info[name] = either([T[i] for i in top]), [T[i] for i in top]
+        info[name], extra, keep = [T[i] for i in top], [], []
         where = "full counts" if name == "full" else "these spots"
-        why = f"No pitch leads in half of {where}, so check the last pitch."
-        if clear:
-            share = pct(min(close[i] for i in top))
-            why = f"Each is the best choice, or close to it, in at least {share}%" if len(top) > 1 else f"It's the best choice, or close to it, in {share}%"
-            why += f" of {where}."
+        why = best_choice(close, top, where) if clear else f"No pitch leads in half of {where}, so check the last pitch."
         if name == "full":
-            n = int(sum(full_n[i] for i in top))
-            why += f" Only {n} thrown to {who} there in {SEASON}, so this leans on league averages." if n < 10 else ""
-            rows.append([head, "", what, why])
-            continue
-        after = after_last(T, V, ok, w, l, r, top, lambda a, y: anywhere(name, a, y))
-        if name == "early":
-            e = max((e for e in after if e["better"] >= TIE), key=lambda e: e["n"] * e["better"], default=None)
-            if e:
-                a, b = e["last"], T[e["best"]]
-                why += f" After a {low(a)}, " + ("throw it again." if a == b else f"go with the {low(b)}.")
-            rows.append([head, "", what, why])
-            continue
-        matter = [(e["n"] * max(e["better"], 0) * (e["better"] >= TIE) + sum(o[2] for o in e["other"]), e) for e in after]
-        named = [e for _, e in sorted((m for m in matter if m[0] > 0), key=lambda m: -m[0])[:2]]
-        # a last pitch gets its own row only when that row names another pitch; otherwise its exceptions go with the headline
-        why += " " + exceptions(T, [e for e in named if e["best"] in top], len(top) > 1)
-        rows.append([head, "", what, why.strip()])
-        for b in dict.fromkeys(e["best"] for e in named if e["best"] not in top):
-            es = [e for e in named if e["best"] == b]
-            lasts, said = [e["last"] for e in es], [reactions(T, e["last"], e["other"]) for e in es]
-            if not any(said):
-                why = f"It rates {'at least ' if len(es) > 1 else ''}{min(e['better'] for e in es):.2f} runs per 100 better there than "
-                why += f"the {low(T[top[0]])}." if len(top) == 1 else "those."
-            elif len(set(said)) == 1:
-                why = said[0]
+            few = int(sum(full_n[i] for i in top))
+            if few < 10:
+                why += f" Only {few} thrown to {who} there in {SEASON}, so this leans on league averages."
+                keep = [
+                    f"Only {few} {'was' if few == 1 else 'were'} thrown to {who} in full counts in {SEASON}, so that part leans on league averages."
+                ]
+        else:
+            after = after_last(T, V, ok, w, l, r, top, lambda a, y: anywhere(name, a, y))
+            if name == "early":
+                e = max((e for e in after if e["better"] >= TIE), key=lambda e: e["n"] * e["better"], default=None)
+                a, b = (e["last"], T[e["best"]]) if e else ("", "")
+                said = f"After a {low(a)}, " + ("throw it again." if a == b else f"go with the {low(b)}.") if e else ""
             else:
-                why = exceptions(T, [e for e in es if e["other"]], False)
-            rows.append([head, f"After a {either(lasts)}", NAME[T[b]] + (" Again" if lasts == [T[b]] else ""), why])
+                matter = [(e["n"] * max(e["better"], 0) * (e["better"] >= TIE) + sum(o[2] for o in e["other"]), e) for e in after]
+                named = [e for _, e in sorted((m for m in matter if m[0] > 0), key=lambda m: -m[0])[:2]]
+                # a last pitch gets its own row only when that row names another pitch; otherwise its exceptions go with the headline
+                said, extra = exceptions(T, [e for e in named if e["best"] in top], len(top) > 1), own_rows(T, top, named)
+            if said:
+                why += " " + said
+                keep = [f"{'Before two strikes' if name == 'early' else 'At ' + HEAD[name]}: a{said[1:].replace('. After', '; after')}"]
+        row = [HEAD[name], "", either([T[i] for i in top]), why]
+        groups.append(dict(part=name, row=row, keep=keep, top=top, join=clear, extra=extra, V=V, ok=ok, w=w))
+    rows = []
+    for g in groups:
+        same = [h for h in groups if h is g or (g["join"] and h["join"] and set(h["top"]) == set(g["top"]))]
+        if g is not same[0]:
+            continue
+        if len(same) == 1:
+            rows.append(g["row"])
+        else:
+            close, value, _, _ = leaders(*(np.concatenate([h[k] for h in same]) for k in ("V", "ok", "w")))
+            top = sorted(g["top"], key=lambda i: -value[i])
+            info |= {h["part"]: [T[i] for i in top] for h in same if h["part"] != "first"}  # so the title agrees with the row
+            why = " ".join([best_choice(close, top)] + [k for h in same for k in h["keep"]])
+            rows.append([TOGETHER[tuple(h["part"] for h in same)], "", either([T[i] for i in top]), why])
+        rows += [x for h in same for x in h["extra"]]
     return title(side, T, q["plan"], info), rows
 
 
@@ -269,7 +315,7 @@ def title(side, T, plan, info):
     elif both and both[0] != t[0]:
         say = f"{NAME[both[0]]} Early, {NAME[t[0]]} With Two Strikes"
     elif every:
-        say = f"The {NAME[every[0]]} Works in Any Count"
+        say = f"The {NAME[every[0]]} Works in {'Any Count' if every[0] in info.get('full', every) else 'Every Count but 3-2'}"
     else:
         say = f"Finish With the {NAME[t[0]]}"
     return f"To {'Lefties' if side == 'L' else 'Righties'}: {say}"
@@ -352,7 +398,7 @@ def one_side(side, T, lasts, q, rates, seqs, lg, gains):
         table[y] = [share[y], np.maximum(share[y] + moved, 0)]
     spots = dict(part=parts[1:], V=V, ok=np.array([ok[y] for y in parts[1:]]), n=z.n.to_numpy(), l=z.l_type.to_numpy(), r=z.l_res.to_numpy(),
                  plan={y: table[y][1] for y in GROUPS})  # fmt: skip
-    head, rows = card(side, T, spots, (R[0, 0], ok["first"], table["first"]), anywhere, M[3, 2])
+    head, rows = card(side, T, spots, (R[0, 0], ok["first"], table["first"], start.sum()), anywhere, M[3, 2])
     loc, aims = [], []
     for i, t in enumerate(T):
         gain = gains.get((side, t))
@@ -387,7 +433,9 @@ def league_where():
         columns=["stand", "p_throws", "pitch_type", "plate_x", "plate_z", "sz_top", "sz_bot", "scored", "swing", "outcome", "plv"],
     ).query("scored")
     d["pitch_type"] = d.pitch_type.astype(object).replace(MERGE)
-    return zone(d.astype({"stand": str, "p_throws": str})).groupby(["p_throws", "stand", "pitch_type"])[[*WAYS, "any", "whiff", "plv"]].mean()
+    return (
+        zone(d.astype({"stand": str, "p_throws": str})).groupby(["p_throws", "stand", "pitch_type"])[[*WAYS, "any", "whiff", "plv"]].mean()
+    )
 
 
 def plans():
@@ -439,7 +487,9 @@ def write(recs, out):
     recs = sorted(recs, key=lambda r: (r["last"].lower(), r["name"]))
     assert len({r["slug"] for r in recs}) == len(recs), "two pitchers share a link"
     (out / "data").mkdir(parents=True, exist_ok=True)
-    (out / "pitchers.json").write_text(lines([[r["slug"], r["name"], r["team"], r["last"], " ".join(CLUB[r["team"]]), r["n"]] for r in recs]))
+    (out / "pitchers.json").write_text(
+        lines([[r["slug"], r["name"], r["team"], r["last"], " ".join(CLUB[r["team"]]), r["n"]] for r in recs])
+    )
     for t in {r["team"] for r in recs}:
         (out / "data" / f"{t}.json").write_text(lines([r for r in recs if r["team"] == t]))
 
