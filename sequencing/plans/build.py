@@ -34,8 +34,7 @@ EPS = 1e-9
 GROUPS = ("first", "early", "two", "full")
 BEHIND = {(2, 0), (3, 0), (3, 1)}
 COUNTS = [(b, k) for b in range(4) for k in range(3)]
-WHEN = {"ball": "If it was a ball", "called": "If it was a called strike", "late": "If the swing was late",
-        "on": "If the swing was on time", "early": "If the swing was early"}  # fmt: skip
+TOOK, SWUNG = {"ball": "a ball", "called": "a called strike"}, {"late": "late", "on": "on time", "early": "early"}
 WAYS = ["Inside", "Outside", "High", "Low"]
 
 
@@ -163,19 +162,41 @@ def after_last(T, V, ok, w, l, r, heads, anywhere):
     return out
 
 
-def reactions(T, a, other):
-    """'If the swing was late or early, go with the cutter.' One sentence for each pitch to switch to."""
+def switches(other):
+    """Each pitch to switch to, with the reactions that call for it: [(pitch, 'if it was a ball or the swing was late or early')]."""
     by = {}
     for y, c, _ in other:
         by.setdefault(c, []).append(y)
-    said = []
+    out = []
     for c, ys in by.items():
-        when = [WHEN[ys[0]]]
-        for y in ys[1:]:
-            s = WHEN[y][3:]
-            when.append(s.replace("it was ", "") if y == "called" else s.replace("the swing was ", "") if ys[0] in ("late", "on") else s)
-        said.append(" or ".join(when) + ", " + (f"throw the {low(a)} again." if T[c] == a else f"go with the {low(T[c])}."))
-    return " ".join(said)
+        took, swung = (" or ".join(said[y] for y in ys if y in said) for said in (TOOK, SWUNG))
+        out.append((c, "if " + " or ".join(["it was " + took] * bool(took) + ["the swing was " + swung] * bool(swung))))
+    return out
+
+
+def reactions(T, a, other):
+    """For a row about one last pitch: 'If the swing was late or early, go with the cutter.'"""
+    return " ".join(
+        f"I{when[1:]}, " + (f"throw the {low(a)} again." if T[c] == a else f"go with the {low(T[c])}.") for c, when in switches(other)
+    )
+
+
+def exceptions(T, es, usual):
+    """For a row about more than one: 'After a sinker, go with the curve, or the four-seamer if the swing was late.' The usual pitch is left
+    out when the row already says it. Last pitches with the same exceptions share a sentence."""
+    lasts = {}
+    for e in es:
+        said, go = "", False
+        for c, when in [(e["best"], "")] * usual + switches(e["other"]):
+            again = T[c] == e["last"]
+            if again:
+                pick = f"repeat the {low(T[c])}" if said else "throw it again"
+            else:
+                pick = f"the {low(T[c])}" if go else f"go with the {low(T[c])}"
+            said += (", or " if said else "") + pick
+            said, go = said + (f" {when}" if when else ""), go or not again
+        lasts.setdefault((said, e["last"] if "it again" in said else ""), []).append(low(e["last"]))
+    return " ".join(f"After a {' or '.join(a)}, {said}." for (said, _), a in lasts.items())
 
 
 def card(side, T, q, first, anywhere, full_n):
@@ -212,17 +233,25 @@ def card(side, T, q, first, anywhere, full_n):
             e = max((e for e in after if e["better"] >= TIE), key=lambda e: e["n"] * e["better"], default=None)
             if e:
                 a, b = e["last"], T[e["best"]]
-                why += f" After a {low(a)}, " + (f"throw the {low(a)} again." if a == b else f"go with the {low(b)}.")
+                why += f" After a {low(a)}, " + ("throw it again." if a == b else f"go with the {low(b)}.")
             rows.append([head, "", what, why])
             continue
-        rows.append([head, "", what, why])
         matter = [(e["n"] * max(e["better"], 0) * (e["better"] >= TIE) + sum(o[2] for o in e["other"]), e) for e in after]
-        for _, e in sorted((m for m in matter if m[0] > 0), key=lambda m: -m[0])[:2]:
-            a, b = e["last"], T[e["best"]]
-            why = reactions(T, a, e["other"]) or f"It rates {e['better']:.2f} runs per 100 better there than " + (
-                f"the {low(T[top[0]])}." if len(top) == 1 else "those."
-            )
-            rows.append([head, f"After a {NAME[a]}", NAME[b] + (" Again" if a == b else ""), why])
+        named = [e for _, e in sorted((m for m in matter if m[0] > 0), key=lambda m: -m[0])[:2]]
+        # a last pitch gets its own row only when that row names another pitch; otherwise its exceptions go with the headline
+        why += " " + exceptions(T, [e for e in named if e["best"] in top], len(top) > 1)
+        rows.append([head, "", what, why.strip()])
+        for b in dict.fromkeys(e["best"] for e in named if e["best"] not in top):
+            es = [e for e in named if e["best"] == b]
+            lasts, said = [e["last"] for e in es], [reactions(T, e["last"], e["other"]) for e in es]
+            if not any(said):
+                why = f"It rates {'at least ' if len(es) > 1 else ''}{min(e['better'] for e in es):.2f} runs per 100 better there than "
+                why += f"the {low(T[top[0]])}." if len(top) == 1 else "those."
+            elif len(set(said)) == 1:
+                why = said[0]
+            else:
+                why = exceptions(T, [e for e in es if e["other"]], False)
+            rows.append([head, f"After a {either(lasts)}", NAME[T[b]] + (" Again" if lasts == [T[b]] else ""), why])
     return title(side, T, q["plan"], info), rows
 
 

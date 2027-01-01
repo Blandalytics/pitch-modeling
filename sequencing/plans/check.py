@@ -85,21 +85,53 @@ class Side:
                 check(sign * (plan[i] - now[i]) >= 3 and (CODE[x] in tied) == (sign > 0), "more or fewer", *self.who, why)
         return tied
 
-    def after(self, y, a, what, why):
-        """After this last pitch, no reaction may leave out a pitch that's clearly better than the one the card says."""
-        base, told = CODE[what.replace(" Again", "")], {}
-        check(what.endswith(" Again") == (base == a), "after: again", *self.who, a, what)
-        for t in re.split(r"(?<=\.) (?=If)", why):
-            if t.startswith("If"):
-                c = a if "again" in t else CODE[re.search("go with the ([a-z-]+)", t)[1]]
-                told |= {r: c for r, p in SAID.items() if re.search(rf"\b{p}\b", t.split(", ")[0])}
+    def advice(self, text, base):
+        """What sentences like 'After a sinker, go with the curve, or the four-seamer if the swing was late.' say: {last pitch: (the usual
+        pitches, {reaction: pitch})}."""
+        out = {}
+        said = [(CODE[a], rest) for lasts, rest in re.findall(r"After a ([a-z-]+(?: or [a-z-]+)*), ([^.]+)\.", text) for a in lasts.split(" or ")]
+        tails = [rest for _, rest in re.findall(r"After a ([a-z -]+), ([^.]+)\.", text) if "it again" not in rest]
+        check(len(tails) == len(set(tails)), "no exception given twice", *self.who, text)
+        for a, rest in said:
+            usual, told = base, {}
+            for t in rest.split(", or "):
+                c = a if "again" in t else CODE[re.search("the ([a-z-]+)", t)[1]]
+                when = t.split(" if ")[1:]
+                if when:
+                    told |= {r: c for r, p in SAID.items() if re.search(rf"\b{p}\b", when[0])}
+                else:
+                    usual = [c]
+            out[a] = (usual, told)
+        return out
+
+    def reactions(self, y, a, usual, told, *about):
+        """No reaction may leave out a pitch that's clearly better than what the card says to throw after this last pitch."""
         for r in RESULTS:
             there = [self.worth(y, b, 2, a, r) for b in range(3) if b > 0 or r != "ball"]
             mean = np.mean([v for l, x, v in self.spots[y] if (l, x) == (a, r)] or there, 0)
-            i = self.T.index(told.get(r, base))
-            short = mean.max() - mean[i]
-            check(short <= 0.311 and (r not in told or short <= 0.011), "after: best pitch named", *self.who, a, r, what, why)
-            check(any(v.max() - v[i] < 0.3 for v in there), "after: agrees with the picker", *self.who, a, r, what, why)
+            say = [self.T.index(c) for c in ([told[r]] if r in told else usual)]
+            short = mean.max() - mean[say].max()
+            check(short <= 0.311 and (r not in told or short <= 0.011), "after: best pitch named", *self.who, a, r, *about)
+            check(any(v.max() - v[say].max() < 0.3 for v in there), "after: agrees with the picker", *self.who, a, r, *about)
+
+    def after(self, y, lasts, what, why, lead):
+        base = CODE[what.replace(" Again", "")]
+        check(what.endswith(" Again") == (lasts == [base]), "after: again", *self.who, lasts, what)
+        check(base not in lead, "after: names another pitch", *self.who, lasts, what, lead)
+        if why.startswith("After"):
+            said = self.advice(why, [base])
+            check(set(said) <= set(lasts), "after: its own last pitches", *self.who, lasts, why)
+        else:
+            said = {}
+            for a in lasts:
+                told = {}
+                for t in re.split(r"(?<=\.) (?=If)", why):
+                    if t.startswith("If"):
+                        c = a if "again" in t else CODE[re.search("go with the ([a-z-]+)", t)[1]]
+                        told |= {r: c for r, p in SAID.items() if re.search(rf"\b{p}\b", t.split(", ")[0])}
+                said[a] = ([base], told)
+        for a in lasts:
+            self.reactions(y, a, *said.get(a, ([base], {})), what, why)
 
     def head(self, y, what, why):
         T, z = self.T, self.spots[y]
@@ -108,12 +140,16 @@ class Side:
         m = re.search(r"(\d+)%", why)
         if m:
             check(abs(min(close[T.index(t)] for t in named) - int(m[1])) <= 0.51 and int(m[1]) >= 50, "share of spots", *self.who, y, what, why)
-        m = re.search(r"After a ([a-z-]+), (?:throw the [a-z-]+ (again)|go with the ([a-z-]+))", why)
-        if m:
-            a = CODE[m[1]]
-            b, mean = T.index(a if m[2] else CODE[m[3]]), np.mean([v for l, _, v in z if l == a], 0)
-            good = mean[b] >= mean.max() - 0.011 and mean[b] - max(mean[T.index(t)] for t in named) >= 0.289
-            check(good, "exception after one pitch", *self.who, y, what, why)
+        if y == "early":
+            for a, (b, _) in self.advice(why, named).items():
+                b, mean = T.index(b[0]), np.mean([v for l, _, v in z if l == a], 0)
+                good = mean[b] >= mean.max() - 0.011 and mean[b] - max(mean[T.index(t)] for t in named) >= 0.289
+                check(good, "exception after one pitch", *self.who, y, what, why)
+        if y == "two":
+            for a, (usual, told) in self.advice(why, named).items():
+                check(bool(told) and (len(named) > 1) == (len(usual) == 1 and usual != named), "exceptions add something", *self.who, what, why)
+                check(set(usual) <= set(named), "exceptions start from the headline", *self.who, what, why)
+                self.reactions(y, a, usual, told, what, why)
         if y == "full":
             n, m = int(np.isin(self.type[self.part == "full"], named).sum()), re.search(r"Only (\d+) thrown", why)
             check(n > 0 and (int(m[1]) == n if m else n >= 10), "full count", *self.who, what, why, n)
@@ -145,9 +181,11 @@ class Side:
             if y == "first":
                 lead[y] = self.first(what, why)
             elif after:
-                self.after(y, CODE[after[8:]], what, why)
+                self.after(y, [CODE[x] for x in re.split(", | or ", after[8:])], what, why, lead[y])
             else:
                 lead[y] = self.head(y, what, why)
+        answers = [(at, what.replace(" Again", "")) for at, _, what, _ in self.r["card"][self.s]]
+        check(len(answers) == len(set(answers)), "no answer given twice for the same counts", *self.who, answers)
         self.title(lead)
 
     def targets(self, gains):
